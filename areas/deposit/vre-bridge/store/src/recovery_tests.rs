@@ -86,6 +86,64 @@ fn test_recover_after_the_grace_period_deletes_the_generations_past_it_and_keeps
 }
 
 #[test]
+fn test_withdraw_removes_both_tokens_and_recovery_deletes_the_generation_after_its_hour() {
+    let (_dir, subtrees) = subtrees();
+    commit_at(&subtrees, SC, &token(GEN_A, None), at(0));
+
+    subtrees.withdraw(SC).expect("withdraw");
+
+    for root in both(&subtrees) {
+        assert_eq!(token_bytes(root, SC), None, "{}", root.display());
+        assert_eq!(generations(root, SC), names(&[GEN_A]), "{}", root.display());
+    }
+    for (minute, deleted, left) in [(1, 0, names(&[GEN_A])), (60, 0, names(&[GEN_A])), (62, 2, names(&[]))] {
+        let report = subtrees.recover(&allowlist(&[SC]), at(minute));
+        assert_eq!(report.deleted_generations, deleted, "minute {minute}");
+        assert!(report.failed.is_empty() && report.skipped.is_empty(), "{report:?}");
+        for root in both(&subtrees) {
+            assert_eq!(generations(root, SC), left, "{} at minute {minute}", root.display());
+        }
+    }
+    subtrees.withdraw(SC).expect("nothing left to withdraw");
+    subtrees.withdraw("0854").expect("never published");
+    assert!(matches!(subtrees.withdraw("../x"), Err(crate::StoreError::Shortcode(_))));
+}
+
+#[test]
+fn test_withdraw_removes_the_other_token_when_one_cannot_be_removed() {
+    for stuck in [Subtree::Sync, Subtree::Media] {
+        let (_dir, subtrees) = subtrees();
+        commit(&subtrees, SC, &token(GEN_A, None));
+        let path = subtrees.root(stuck).join(SC).join(TOKEN_FILE);
+        fs::remove_file(&path).expect("remove");
+        fs::create_dir(&path).expect("a directory in the token's place");
+
+        let err = subtrees.withdraw(SC).expect_err("one token stays");
+
+        assert!(err.to_string().contains(&path.display().to_string()), "{err}");
+        let other = if stuck == Subtree::Sync {
+            Subtree::Media
+        } else {
+            Subtree::Sync
+        };
+        assert_eq!(token_bytes(subtrees.root(other), SC), None, "{stuck:?} stuck");
+    }
+}
+
+#[test]
+fn test_withdraw_returns_the_first_error_when_neither_token_can_be_removed() {
+    let (_dir, subtrees) = subtrees();
+    for root in both(&subtrees) {
+        fs::create_dir_all(root.join(SC).join(TOKEN_FILE)).expect("a directory in the token's place");
+    }
+
+    let err = subtrees.withdraw(SC).expect_err("both tokens stay");
+
+    let sync = subtrees.root(Subtree::Sync).join(SC).join(TOKEN_FILE);
+    assert!(err.to_string().contains(&sync.display().to_string()), "{err}");
+}
+
+#[test]
 fn test_recover_lone_media_token_and_its_generation_left_alone() {
     let (_dir, subtrees) = subtrees();
     let media = subtrees.root(Subtree::Media);

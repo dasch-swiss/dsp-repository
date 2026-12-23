@@ -39,16 +39,21 @@ decision, phrased so a violation is describable in code:
   its export on the server whatever the outcome, and transforms the dump with `dao-lift`, which lives in the
   bridge together with the interim format's `FORMAT.md` (ADR-0007). The dump is unpacked only in a directory
   private to the process and deleted on every outcome; `admin.nq` and `permission.nq` are never read.
-- **The public guard refuses any dump whose selection holds something the anonymous user may not see.** The
+- **The public guard leaves out what the anonymous user may not see, and publishes the rest.** The
   selection is what the snapshot is made from: current, non-deleted resources and values, without the values
   of a deleted resource. The guard reads only each selected resource's and value's own `knora-base:hasPermissions`
-  and only grants to `knora-admin:UnknownUser`; a selected item without permissions is not public. The bridge
+  and only grants to `knora-admin:UnknownUser`. The bridge
   writes the access rights it found as the archive's stand-in for policy data (ADR-0013): "public", or
   "restricted view" for a raster still image the anonymous user may see only at a reduced size. Restricted view
-  on any other value or file, and anything the anonymous user may not see at all, refuses the project, and
-  every violation is logged. Rights are recorded per Representation version, so a restricted value in an
-  otherwise public resource refuses the project too. Every Representation version it writes carries the data
-  classification `unclassified`.
+  on any other value or file, and anything the anonymous user may not see at all, is left out: a restricted value
+  goes alone, a restricted resource with its values. What makes no sense without a left-out item goes with it: a
+  part without its whole, an annotation without its target, a region without its geometry, and a link to it,
+  in formatted text too, where the link's words stay. An id or address of a left-out item in running text may remain. The bridge's page says how many
+  resources and values were left out; no reader sees a hint. The guard fails closed: permissions that are missing
+  or cannot be read refuse the project, and each such item is logged. When every permission can be read and nothing is
+  public, the refresh takes the project offline, the `sync` token before the `media` token: the project is empty, which
+  is neither a refusal nor a failure. Every Representation version the bridge writes
+  carries the data classification `unclassified`.
 - **Files are fetched without credentials, and only the ones a reader needs.** Images stay in the VRE and are
   referenced by their IIIF URL. The text files a DaTEI project's file mapping names (TEI, ODD, CSS) are
   downloaded anonymously and stored under the VRE's internal name, beside a generated file manifest; a refused
@@ -75,9 +80,11 @@ decision, phrased so a violation is describable in code:
   its Ready token exists. Nothing in this relies on a feature a network file system lacks: no change
   notification, no exchange of directories, no symlink, no lock on the subtrees. The Ready tokens and the
   replacement records are the bridge's only state about projects; beside them it keeps its lock file,
-  the date of its last nightly run, the number of refreshes at start cut short in a row and, with `EDITOR_DB_DIR` set, its history: a SQLite file of its own,
-  `vre-bridge.sqlite`, one row per refresh, removal and nightly run, for its page. The history keeps 30
-  days, since a row a member starts names their account id. It is never the source of what is online; the
+  the date of its last nightly run, the number of refreshes at start cut short in a row, for each empty project a record of what its tokens would say and
+  how much is left out, so that it is not exported again without a change, and, with `EDITOR_DB_DIR` set, its history: a SQLite file of its own,
+  `vre-bridge.sqlite`, for its page: one row per refresh, removal and nightly run, kept 30 days, since a row a
+  member starts names their account id, and one row per project, kept until the project is removed or empty, with how many
+  resources and values its published generation leaves out. The history is never the source of what is online; the
   facts it hands back after a restart are each project's last check, when later than the token's, and its last
   outcome, for the page. A failed or refused refresh leaves the project's tokens, and so what
   readers see, in place, and the other projects go on; at start and before each nightly run the bridge points
@@ -151,10 +158,13 @@ effective allowlist differs from the environment's and the value that would make
   deployment's settings would no longer say what it refreshes; a lasting change goes into the environment.
 - **An operator's refresh by a request file the running bridge picks up** — rejected: a subcommand gives the
   operator the outcome as its exit status, and takes the same lock without a second protocol.
-- **A public guard that drops what is not public instead of refusing the project** — *deferred*: it would
-  mirror what the anonymous user sees in the VRE and admit projects with a few restricted items, but it needs
-  handling for links that would dangle, and a bug in it fails open. The guard yields every violation, so the
-  structure allows it; it comes back when a project the allowlist should hold is refused for a few items.
+- **A public guard that refuses the project when anything in it is not public** — rejected: a few restricted items
+  would keep a whole project from its readers, though the VRE shows them the rest. Its advantage is that a bug in it
+  hides too much, where a bug in leaving out shows too much; hence the tests that search everything the bridge writes
+  for traces of left-out items.
+- **Removing every mention of a left-out item from text** (its id, its address, its file name, in running text, labels and
+  authors) — rejected: it changes texts readers see, needs a second search that refuses a project over a text it cannot
+  clean, and still misses what a text describes in words. Only links are removed.
 - **A weekly full export that always writes** — rejected: every project would be replaced each Sunday without a
   change, and each DaTEI project would go offline while DaTEI rebuilds it.
 - **A generated file mapping** (from `dsp-tools`' id2iri file or an upload) — *deferred*: the mapping is made by
@@ -185,8 +195,10 @@ third-party bans (**static-analysis**); the single writer by the writing code li
 crates, so that no other crate has the write code (**structure**), and no other code writing the subtrees
 with `std::fs` (**review**); `access-server` mounting the subtrees read-only is deployment-level, in
 ops-deploy, and not checked in this repository; the bridge's tests for the public guard against a seeded
-restricted resource and a seeded restricted-view image, for the dump's private unpacking and deletion, for
-writing no symlinks, for writing only below allowlisted shortcodes, for removing a project's Ready tokens
+restricted resource and a seeded restricted-view image, for no trace of a left-out item in the snapshot, the other
+published files, the log or the bridge's pages, for the dump's private unpacking and deletion, for
+writing no symlinks, for writing only below allowlisted shortcodes, for an empty project's
+tokens and record in each order of publishing, emptying and failing, for removing a project's Ready tokens
 before its data, for a Ready token never naming an incomplete generation, for refreshing on a format,
 transformation or shipped-input mismatch, at start and at night, for the weekly export replacing only what
 differs, and for a refresh over a size cap, a time limit or the free space leaving the tokens as they were

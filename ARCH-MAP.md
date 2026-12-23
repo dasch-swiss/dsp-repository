@@ -818,7 +818,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   as a new generation into the Access Area's `sync` and `media` subtrees, behind per-project Ready tokens.
   `vre-bridge-lift` (`lift/`): the selection of the dump's `data.nq`, the public guard on it, and
   dsp-incubator's `dao-lift` `snapshot` as a library, giving the interim snapshot `lift/FORMAT.md` specifies,
-  with access rights, in memory, or every violation of the guard or of the format's closed world.
+  with access rights, in memory, without what the anonymous user may not view, what hangs on it and the links to it in
+  formatted text (`dependents.rs`, `links.rs`), and with the count of it; or every violation of the guard or of the format's
+  closed world.
   `vre-bridge-core` (`core/`): the pure logic: the settings parsed from `EDITOR_VRE_BRIDGE_*` strings, the
   allowlist and server ids, the allowlist's overrides and their rules (`Delta`, `Allowlist::apply`, `Overrides`),
   whether a refresh is forced or checks changes from T − 60 s, the shipped-input
@@ -828,9 +830,9 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `sync` and `media` subtrees: a generation per refresh written whole, the Ready tokens replaced by one rename
   each, `media` before `sync`, the rollback of a failed `sync` rename, the replacement record (`.replaced`)
   that keeps a replaced generation for an hour, recovery, removal of unlisted projects,
-  the lock and the nightly-run record, the sweep of leftover dump directories, a path's free space
-  (`statvfs`), and the history (`history`: the SQLite file `vre-bridge.sqlite`, 30 days, one writer thread per
-  process fed by a channel).
+  the lock, the nightly-run and start records and the empty records of projects with nothing public (`empty.rs`), the sweep of leftover dump directories, a path's free space
+  (`statvfs`), and the history (`history`: the SQLite file `vre-bridge.sqlite`, its events for 30 days and per project
+  the count of what is left out, one writer thread per process fed by a channel).
   `vre-bridge-client` (`client/`): DSP-API with the service identity: Ed25519 service tokens, the project
   lookup, the change check, the export lifecycle, the dump's download and its unpacking into a private
   `0700` directory (`data.nq` and the ontologies only, both within a size cap), anonymous file downloads
@@ -853,7 +855,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   recovery under the lock; the expiry pass, a recovery every minute under the lock when it is free
   (`expiry.rs`); the schedule of the nightly run in its time zone; the nightly run (record, sweep,
   recovery, removal, then each project, a busy one retried; on a Sunday an export of each, written only if it
-  differs from what is online); the refresh at start of the projects whose tokens do
+  differs from what is online); the refresh at start of the projects whose tokens, or empty record, do
   not match the bridge (`start_refresh.rs`), beside the schedule; the operator's refresh with its exit status; a member's
   refresh from the page (`page_refresh.rs`), in a background task under the same lock; and
   one refresh of a project (`Refresher`), from recovery and the change check through the export, the lift,
@@ -861,17 +863,17 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   holds, the texts downloaded anonymously) and both subtrees' new generation to the outcome's report, over the `Vre`, `Report` and `Clock` traits; the
   outcome line and the metrics (meter scope `vre_bridge`); the free space of `sync`, `media` and the work
   directory, sampled every 60 s into memory for the location gauges and the page; which panics' payloads a panic hook withholds.
-- **Key entities:** `lift`, `Lifted`, `Snapshot`, `Stats`, `LiftError`, `Violation`, `Problem`, `SubjectKind`,
+- **Key entities:** `lift`, `Lifted`, `LeftOut`, `Snapshot`, `Stats`, `LiftError`, `Violation`, `Problem`, `SubjectKind`,
   `ViolationReport`, `Kind`, `Handling`, `ValueKind`, `INTERIM_FORMAT_VERSION`, `TRANSFORMATION_VERSION`; internal:
   `Dump`, `Read`, `Index`, `Ontology`, `Selection`, `Rights`, `Violations`, `Rule` (`vre-bridge-lift`);
   `RawSettings`, `SigningKeyFiles`, `Settings`, `ServerSettings`, `SettingsError`, `EntryRef`,
-  `ServerId`, `Allowlist`, `AllowlistEntry`, `Running`, `Demand`, `RefreshReason`, `Decision`, `DigestError`, `Outcome`,
+  `ServerId`, `Allowlist`, `AllowlistEntry`, `Running`, `Demand`, `RefreshReason`, `Decision`, `EmptyRecord`, `DigestError`, `Outcome`,
   `RefusalReason`, `FailureReason`, `FileMapping`, `MappingEntry`, `Source`, `MappingError`, `FileValue`, `FilePlan`,
   `ManifestEntry`, `Target`, `Download`, `FileRefusal`, `Delta`, `Overrides`, `Refusal` (`vre-bridge-core`); `Principal`, `Group`, `Groups`,
   `Authenticator`, `Directory`, `PortFuture`, `Unavailable`, `may_see_bridge`, `may_refresh`, `may_override`,
   `has_editor_access`,
   `FakeAuthenticator`, `FakeDirectory` (`vre-bridge-ports`);
-  `Subtrees`, `Subtree`, `GenerationWriter`, `Sizes`, `TokenState`, `TokenStatus`, `Broken`, `Lock`, `RecoveryReport`,
+  `Subtrees`, `Subtree`, `GenerationWriter`, `Sizes`, `TokenState`, `TokenStatus`, `Broken`, `Lock`, `EmptyRecords`, `RecoveryReport`,
   `RemovalReport`, `StoreError`, `Space`, `History`, `HistoryError`, `Event`, `EventKey`, `Trigger`, `OverrideDetail`,
   `Online`, `OnlineSizes`, `RETENTION` (`vre-bridge-store`); `ServiceIdentity`, `Server`, `Timeouts`, `ExportTrigger`,
   `ExportStatus`, `DeleteOutcome`, `Changes`, `DumpZip`, `DumpDir`, `ClientError`, `FileError`
@@ -880,20 +882,20 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Activity`, `Spaces`, `Location`, `Files`, `Staff`, `HistoryState`, `HistoryReport`, `PageRefresh` (`vre-bridge-server`);
   `Frame`, `Status`, `ProjectRow`, `Storage`, `Listing`, `Entry`, `What` (`vre-bridge-web`)
 - **Public interface:** the `vre_bridge_lift` library: `lift(dump_dir) -> Result<Lifted, LiftError>`,
-  `Lifted { snapshot, stats, files }`, `SelectedFiles::of`, `SelectedFile`, `Snapshot::{write_to, reader}`, `Stats` and the key types of its counts,
-  `LiftError::{Dump, Refused, ClosedWorld, Internal}`, `ViolationReport::counts`, the two version constants.
+  `Lifted { snapshot, stats, files, left_out }`, `LeftOut { resources, values }`, `SelectedFiles::of`, `SelectedFile`, `Snapshot::{write_to, reader}`, `Stats` and the key types of its counts,
+  `LiftError::{Dump, Refused, NothingPublic, ClosedWorld, Internal}`, `ViolationReport::counts`, the two version constants.
   The `vre_bridge_core`
   library: `Settings::parse(RawSettings) -> Result<Option<Settings>, SettingsError>` (`None`: no output
   location, the bridge does nothing), `Allowlist::entries`, `ServerId::parse`,
   `Settings::check_iiif_bases`, `inputs_digest(dir) -> Result<String, DigestError>`, `shipped_names`,
-  `RESERVED_NAMES`, `Running::new`, `decide(sync, media, entry, running, demand) -> Decision`,
+  `RESERVED_NAMES`, `Running::new`, `decide(sync, media, empty, entry, running, demand) -> Decision`, `EmptyRecord::{parse, to_text}`,
   `Outcome::{exit_code, as_str, reason}`, `FileMapping::{parse, entries, iris}`, `plan_files`, `manifest_bytes`,
   `FILE_MAPPING`, `Delta`, `Overrides`, `Allowlist::apply`, `Refusal`.
   The `vre_bridge_store` library: `new_generation_name`, `Subtrees::{new, root, begin, read_tokens, recover, recover_project,
-  remove_unlisted, tokenless_projects, token_status, pending_removal, holds_output}`, `history::History::{open, append, end, prune, page}`,
+  withdraw, remove_unlisted, tokenless_projects, token_status, pending_removal, holds_output}`, `history::History::{open, append, end, prune, page}`,
   `RETENTION`, `Online`, `GenerationWriter::{generation, write, write_from, copy_tree, copy_file,
   write_rights_record, sizes, commit, abort}`, `Lock::{try_acquire, nightly_done_on, record_nightly,
-  starts_cut_short, record_start, clear_starts}`, `sweep_work_dir`, `is_swept`,
+  starts_cut_short, record_start, clear_starts}`, `EmptyRecords::{beside, read, write, delete, delete_unlisted}`, `sweep_work_dir`, `is_swept`,
   `free_space`, `Space`, `RIGHTS_RECORD`, `Result`; synchronous file-system calls. The `vre_bridge_client` library:
   `ServiceIdentity::{new, token}`; `Server::{new, with_file_base, project_iri, changes, export, export_status,
   wait_completed, wait_finished, download, delete_export, download_file}` (`download` and `download_file` with
@@ -935,7 +937,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Depends on:** shared/names (`vre-bridge-core`, `vre-bridge-store`, `vre-bridge-server`), shared/stand-in (`vre-bridge-core`,
   `vre-bridge-store`, `vre-bridge-server`), areas/deposit/shell (`vre-bridge-web`, `vre-bridge-server`), modules/mosaic
   (`vre-bridge-web`); third-party: oxigraph
-  (no default features), oxsdatatypes and thiserror (`vre-bridge-lift`); chrono, serde, serde_json, sha2, thiserror (`vre-bridge-core`, which
+  (no default features), oxsdatatypes, quick-xml and thiserror (`vre-bridge-lift`); chrono, serde, serde_json, sha2, thiserror (`vre-bridge-core`, which
   also takes the two version constants from `vre-bridge-lift`); chrono, rand, rusqlite (the history), rustix (`fs`),
   thiserror, tracing (`vre-bridge-store`); `tempfile` in tests only; reqwest, jsonwebtoken, zip (reading only), tempfile, tokio,
   serde, serde_json, url, percent-encoding, chrono, uuid, thiserror, tracing and rustls, for the provider check

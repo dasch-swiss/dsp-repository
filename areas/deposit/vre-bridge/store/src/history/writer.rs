@@ -7,11 +7,13 @@ use std::sync::{PoisonError, Weak};
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, TransactionBehavior};
 
-use super::{End, Event, EventKey, Inner};
+use super::{End, Event, EventKey, Inner, LeftOut};
 
 pub(super) enum Write {
     Insert(Event),
     End(EventKey, End),
+    SetLeftOut(LeftOut),
+    ForgetLeftOut(String),
     Prune(DateTime<Utc>),
     CloseInterrupted(DateTime<Utc>),
 }
@@ -21,6 +23,8 @@ impl Write {
         match self {
             Self::Insert(_) => "append",
             Self::End(..) => "end",
+            Self::SetLeftOut(_) => "set_left_out",
+            Self::ForgetLeftOut(_) => "forget_left_out",
             Self::Prune(_) => "prune",
             Self::CloseInterrupted(_) => "close_interrupted",
         }
@@ -31,6 +35,8 @@ impl Write {
         let changed = match self {
             Self::Insert(event) => super::insert(&tx, event)?,
             Self::End(key, end) => super::end(&tx, key, end)?,
+            Self::SetLeftOut(left_out) => super::set_left_out(&tx, left_out)?,
+            Self::ForgetLeftOut(project) => super::forget_left_out(&tx, project)?,
             Self::Prune(now) => super::prune(&tx, *now)?,
             Self::CloseInterrupted(started_before) => super::close_interrupted(&tx, *started_before)?,
         };

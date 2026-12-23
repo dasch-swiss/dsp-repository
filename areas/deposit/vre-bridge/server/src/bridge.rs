@@ -299,9 +299,9 @@ impl VreBridge {
     }
 
     /// The operator's forced refresh of one allowlisted project; the exit status is the outcome's
-    /// (`0` unchanged or refreshed, `2` refused, `1` failed), [`EXIT_UNUSABLE`] when the bridge is
-    /// inactive or the project not allowlisted, [`EXIT_LOCKED`] when the lock is held. It never
-    /// waits for the lock, and a busy dump slot fails it at once. Its history row is written
+    /// (`0` unchanged, refreshed or empty, `2` refused, `1` failed), [`EXIT_UNUSABLE`] when the
+    /// bridge is inactive or the project not allowlisted, [`EXIT_LOCKED`] when the lock is held. It
+    /// never waits for the lock, and a busy dump slot fails it at once. Its history row is written
     /// before it returns, or given up after [`FLUSH_BOUND`]; the exit status is the outcome's
     /// either way.
     pub async fn operator_refresh(&self, shortcode: &str) -> ExitCode {
@@ -573,6 +573,7 @@ impl Active {
             duration: started.elapsed(),
             ended_at: self.clock.now(),
             sizes: None,
+            left_out: None,
             trigger,
             event_key: event_key.cloned(),
         });

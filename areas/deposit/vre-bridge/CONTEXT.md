@@ -77,12 +77,14 @@ _Avoid_: DAO (the format follows DAO where DAO has decided and lists every devia
 
 **Interim snapshot**:
 One project's data in the **Interim format**: sorted N-Quads in one named graph, `urn:dsp:project:<shortcode>`.
-`vre-bridge-lift`'s `lift` builds it in memory (the `Snapshot` of a `Lifted`) from a **Dump**'s **Selection**, or
-refuses: with every **Violation** of the **Public guard**, or with every closed-world violation of the format.
+`vre-bridge-lift`'s `lift` builds it in memory (the `Snapshot` of a `Lifted`) from a **Dump**'s **Selection** without
+what is **Left out**. It gives none when nothing public remains (**Empty**), and refuses with every **Violation** of the
+**Public guard** or with every closed-world violation of the format.
 
 **Selection**:
-What an **Interim snapshot** is made from: the **Dump**'s resources that are not deleted, and their values (link
-and file values included) that are neither deleted nor superseded through `knora-base:previousValue`. The values
+What the **Public guard** checks, and an **Interim snapshot** is made from once the **Left out** items are taken away:
+the **Dump**'s resources that are not deleted, and their values (link and file values included) that are neither
+deleted nor superseded through `knora-base:previousValue`. The values
 of a deleted resource are not selected, whatever their own flags say.
 
 **Formatted text**:
@@ -93,14 +95,33 @@ one without it refuses the project (`missing-text-xml`, `lift/FORMAT.md` §4.1).
 _Avoid_: rich text. Standoff is DSP-API's storage of the markup, which the lift never reads.
 
 **Public guard**:
-The check of every selected resource and value against its own `knora-base:hasPermissions` in `data.nq`. It
-refuses the whole project when anything selected is neither **Public** nor, on a raster still image's file
-value, **Restricted view**, listing every **Violation**. It never drops an item (DEV-7990 would).
+The check of every selected resource and value against its own `knora-base:hasPermissions` in `data.nq`. What is
+neither **Public** nor, on a raster still image's file value, **Restricted view**, is **Left out**. It refuses the
+whole project for permissions that are missing or cannot be read, listing every **Violation**. When it leaves out
+every resource, the project is **Empty**.
 _Avoid_: permission check (DSP-API's own), filter.
 
+**Left out**:
+In the **Selection**, but not in what the bridge writes: a resource or value the **Public guard** finds not
+viewable, a resource's values with it, and what makes no sense without it, such as a page of a left-out book or a region
+on a left-out image (`lift/FORMAT.md` §11). A link to a left-out item in **Formatted text** is
+taken out and its words stay; an id or address in running text may remain. The bridge counts
+the left-out resources, and the left-out values of the resources that stay (`LeftOut`), for the log and the
+**Bridge page**; no reader is told.
+_Avoid_: dropped, omitted (`FORMAT.md`'s words for what is never carried, whoever may view it), hidden
+(`ACCESS_HIDDEN_PROJECTS`), refused.
+
+**Empty**:
+A project that is offline because nothing in it is public: every resource is **Left out**, and every permission could be
+read. The **Refresh** that finds it removes the **Ready tokens**, `sync`'s first, and writes the **Empty record**. A state of
+the project and the **Outcome** that leads to it, neither a **Refusal** nor a **Failure**.
+_Avoid_: offline (any project without tokens), withdrawn (see **Removal**), a project without resources (its snapshot is
+published).
+
 **Violation**:
-One selected resource or value the **Public guard** refuses: its IRI, whether it is a resource or a value, its
-class and the reason. It never carries the value's content or the permission literal.
+One selected resource or value the **Public guard** refuses the project for, since its permissions are missing or
+cannot be read: its IRI, whether it is a resource or a value, its class and the reason. It never carries the value's
+content or the permission literal.
 _Avoid_: closed-world violation (the format's own breaches, `ViolationReport`).
 
 **Public**:
@@ -142,11 +163,18 @@ lock before the run does anything else, so a second process, or a restart that n
 **Lock file**'s lock before the first refresh and deleted when the run ends; after three, one run is skipped, and the
 **Bridge page** names the projects it left outdated until they match.
 
+**Empty record**:
+`<lock file>.empty.<shortcode>`: what the **Ready tokens** of an **Empty** project would hold (T, the server, both versions,
+the inputs digest) and how much is **Left out**. Written under the **Lock file**'s lock after the tokens are removed, deleted
+before a new **Generation** is committed and once the project is off the **Allowlist**. While it matches, the project is
+checked for changes like a published one. A token wins over it, and one that cannot be read counts as none. It is never in a subtree.
+
 **History**:
 The bridge's record of what it did, kept for 30 days in `<EDITOR_DB_DIR>/vre-bridge.sqlite`: one row per
 **Refresh**, withdrawal (see **Removal**), failed removal and **Nightly run**, with its **Trigger**, **Outcome** and
-reason. None is kept without `EDITOR_DB_DIR`; it is never the source of what is online, the **Ready tokens** are. After
-a restart it hands back two facts: a project's last check, when later than the token's, and its last outcome.
+reason. Beside them it holds one row per project with how much its last exported **Generation** has **Left out**, not
+bound to the 30 days and deleted with a withdrawal or once the project is **Empty**. None is kept without `EDITOR_DB_DIR`; it is never the source of
+what is online, the **Ready tokens** are. After a restart it hands back two facts: a project's last check, when later than the token's, and its last outcome.
 _Avoid_: log, audit log (the log is the outcome lines).
 
 **Trigger**:
@@ -185,7 +213,7 @@ mapping from the **Shipped inputs** (`vre-bridge-core`'s `FileMapping`) and writ
 
 **Mapped file**:
 The file a **File mapping** entry names, from one of two sources (`vre-bridge-core`'s `Source`). By `iri`: the
-one current file value of a VRE resource, in the **Selection** the **Public guard** passed. A text file is
+one current file value of a VRE resource, neither of them **Left out**. A text file is
 downloaded without credentials and stored under its Stored name, the VRE's internal file name; a still image is
 recorded by its IIIF reference and stays in the VRE. Any other kind, a resource outside the selection or a Stored
 name that is not a file name or collides refuses the project. By `input`: one of the project's **Shipped
@@ -207,13 +235,13 @@ or a person asked. Otherwise the change check asks from **T** minus 60 seconds, 
 the output is compared with what is online. `vre-bridge-core`'s `decide`.
 
 **Outcome**:
-How a **Refresh** ended: unchanged (the change check listed nothing, or the **Weekly full export** gave what is online), refreshed, refused or failed; and, from
-the **Nightly run**'s removal only, removed. The **Operator's refresh** exits `0` for unchanged or refreshed,
+How a **Refresh** ended: unchanged (the change check listed nothing, or the **Weekly full export** gave what is online), refreshed, empty (**Empty**), refused or failed; and, from
+the **Nightly run**'s removal only, removed. The **Operator's refresh** exits `0` for unchanged, refreshed or empty,
 `2` for refused and `1` for failed; before any refresh, `64` when the bridge is inactive, the project not
 allowlisted or `deposit-server`'s configuration does not load, `75` when the lock is held. A refused or failed refresh leaves the project's tokens as they were.
 
 **Refusal**:
-An **Outcome** the project causes: the **Public guard**, the format's closed world,
+An **Outcome** the project causes: the **Public guard** (a **Violation**), the format's closed world,
 the server refusing the **Service identity** or an anonymous **Mapped file** download (`401`, `403`), a
 **File mapping** that does not resolve.
 _Avoid_: failure.

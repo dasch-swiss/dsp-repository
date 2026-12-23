@@ -26,6 +26,7 @@
 mod activity;
 mod bridge;
 mod clock;
+mod empty;
 mod expiry;
 mod history;
 mod ledger;
@@ -44,7 +45,7 @@ mod withhold;
 pub use bridge::{Inactive, VreBridge, EXIT_LOCKED, EXIT_UNUSABLE};
 pub use clock::{Clock, SystemClock};
 pub use refresh::{sweep_dump_dirs, Busy, Refresher};
-pub use report::{LogReport, RefreshReport, RefreshSizes, Report, METER_SCOPE};
+pub use report::{LeftOutCount, LeftOutOf, LogReport, RefreshReport, RefreshSizes, Report, METER_SCOPE};
 pub use vre::Vre;
 /// The settings as `deposit-server`'s loader reads them; `vre-bridge-core` is visible to this
 /// crate alone.
@@ -60,9 +61,13 @@ pub use withhold::panic_payload_withheld;
 #[cfg(test)]
 mod bridge_tests;
 #[cfg(test)]
+mod empty_tests;
+#[cfg(test)]
 mod expiry_tests;
 #[cfg(test)]
 mod history_tests;
+#[cfg(test)]
+mod left_out_tests;
 #[cfg(test)]
 mod nightly_tests;
 #[cfg(test)]

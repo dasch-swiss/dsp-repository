@@ -20,25 +20,29 @@ use deposit_shell::view::Home;
 use maud::Markup;
 use shared_names::is_shortcode;
 use tracing::{error, info};
-use vre_bridge_core::{Allowlist, AllowlistEntry, Applied, Delta, Difference, Outcome, Overrides, Refusal, ServerId};
+use vre_bridge_core::{
+    Allowlist, AllowlistEntry, Applied, Delta, Difference, EmptyRecord, Outcome, Overrides, Refusal, ServerId,
+};
 use vre_bridge_ports::{
     has_editor_access, may_override, may_refresh, may_see_bridge, Authenticator, Directory, Principal,
 };
-use vre_bridge_store::history::History;
-use vre_bridge_store::{Space, TokenStatus};
+use vre_bridge_store::history::{History, HistoryError, LeftOut};
+use vre_bridge_store::{EmptyRecords, Space, TokenStatus};
 use vre_bridge_web::history::{Listing, NoHistory};
 use vre_bridge_web::overrides::{
     AddForm, Confirmation, Difference as ShownDifference, Drift, Field, Page as OverridesPage, Row, RowChange,
     CONFIRM_HREF, OVERRIDES_HREF,
 };
 use vre_bridge_web::status::{
-    LastRefresh, NextRun, Notice, ProjectRow, Running, Size, State as RowState, Status, Storage, Updated,
+    LastRefresh, LeftOut as ShownLeftOut, NextRun, Notice, ProjectRow, Running, Size, State as RowState, Status,
+    Storage, Updated,
 };
 use vre_bridge_web::{Frame, HISTORY_HREF};
 
 use crate::activity::Activity;
 use crate::bridge::{Active, State, VreBridge};
 use crate::clock::{Clock as _, SystemClock};
+use crate::empty::read_empty_record;
 use crate::history::HistoryState;
 use crate::ledger::{ProjectState, Status as LedgerStatus};
 use crate::page_refresh::PageRefresh;
@@ -218,23 +222,30 @@ async fn status(
     }
 }
 
-/// An active bridge's status page. It reads the tokens, the shipped inputs of the projects a
-/// skipped refresh at start left outdated, and lists the two subtree roots in `spawn_blocking`, and
-/// samples the free space of `sync` and `media` as the sampler does; it takes no lock, writes
-/// nothing to disk and walks no generation. The rest comes from memory.
+/// An active bridge's status page. It reads the tokens and the empty records, the shipped inputs of
+/// the projects a skipped refresh at start left outdated, and lists the two subtree roots in
+/// `spawn_blocking`, and samples the free space of `sync` and `media` as the sampler does; it takes
+/// no lock, writes nothing to disk and walks no generation.
 async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>, notice: Option<Notice<'_>>) -> Response {
     let allowlist = active.allowlist();
     let entries = allowlist.entries();
     let shortcodes = allowlist.shortcodes();
     let subtrees = active.subtrees.clone();
+    let records = EmptyRecords::beside(&active.settings.lock_file);
     let read = spawn_blocking(move || {
-        let tokens: Vec<TokenStatus> = shortcodes.iter().map(|shortcode| subtrees.token_status(shortcode)).collect();
+        let tokens: Vec<(TokenStatus, Option<EmptyRecord>)> = shortcodes
+            .iter()
+            .map(|shortcode| match subtrees.token_status(shortcode) {
+                TokenStatus::Offline => (TokenStatus::Offline, read_empty_record(&subtrees, &records, shortcode)),
+                online_or_unreadable => (online_or_unreadable, None),
+            })
+            .collect();
         (tokens, subtrees.pending_removal(&shortcodes))
     })
     .await;
     let (tokens, pending_removal) = read.unwrap_or_else(|join| {
         error!(panicked = join.is_panic(), "reading the projects' tokens did not finish");
-        (vec![TokenStatus::Unreadable; entries.len()], Vec::new())
+        (vec![(TokenStatus::Unreadable, None); entries.len()], Vec::new())
     });
     active.sample_spaces(&[Location::Sync, Location::Media]).await;
     let storage = shown_storage(
@@ -259,10 +270,11 @@ async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>, no
         }
         Activity::Idle => (None, None),
     };
+    let (recent, left_out) = recent(state).await;
     let shown: Vec<ShownProject> = entries
         .iter()
         .zip(tokens)
-        .map(|(entry, tokens)| ShownProject::new(entry, tokens, active.ledger.get(&entry.shortcode), now))
+        .map(|(entry, tokens)| ShownProject::new(entry, tokens, active.ledger.get(&entry.shortcode), &left_out, now))
         .collect();
     let projects: Vec<ProjectRow<'_>> = shown
         .iter()
@@ -273,7 +285,6 @@ async fn active_status(state: &WebState, staff: &Staff, active: &Arc<Active>, no
     let next_run = next
         .as_ref()
         .map(|(utc, local)| NextRun { utc: utc.as_str(), local: local.as_str() });
-    let recent = recent(state).await;
     let recent_entries = recent.as_deref().map(shown_history::entries).map_err(|why| *why);
     let drift = ShownDrift::of(active);
     let skipped_at_start = active.outdated_since_skip(entries).await;
@@ -332,21 +343,32 @@ async fn refresh(Shared(state): Shared<WebState>, staff: Staff, Path(shortcode):
 const RECENT: u32 = 5;
 
 /// The latest [`RECENT`] entries with their members' names, or why there are none to show.
-async fn recent(state: &WebState) -> Result<Vec<ShownEntry>, NoHistory> {
-    let history = kept(&state.history)?;
+async fn recent(state: &WebState) -> (Result<Vec<ShownEntry>, NoHistory>, Vec<LeftOut>) {
+    let history = match kept(&state.history) {
+        Ok(history) => history,
+        Err(why) => return (Err(why), Vec::new()),
+    };
     let now = state.now();
-    let events = match spawn_blocking(move || history.recent(now, RECENT)).await {
-        Ok(Ok(events)) => events,
-        Ok(Err(e)) => {
-            error!(error = %e, "the recent history cannot be read");
-            return Err(NoHistory::Unavailable);
-        }
+    let read = spawn_blocking(move || (history.recent(now, RECENT), history.left_out())).await;
+    let (events, left_out) = match read {
+        Ok(read) => read,
         Err(join) => {
             error!(panicked = join.is_panic(), "reading the recent history did not finish");
-            return Err(NoHistory::Unavailable);
+            return (Err(NoHistory::Unavailable), Vec::new());
         }
     };
-    Ok(shown_history::shown(state.web.directory.as_ref(), events).await)
+    let left_out = left_out.unwrap_or_else(|e| {
+        error!(error = %e, "how much of each project is left out cannot be read");
+        Vec::new()
+    });
+    let entries = match events {
+        Ok(events) => Ok(shown_history::shown(state.web.directory.as_ref(), events).await),
+        Err(e) => {
+            error!(error = %e, "the recent history cannot be read");
+            Err(NoHistory::Unavailable)
+        }
+    };
+    (entries, left_out)
 }
 
 /// How many entries one History page shows.
@@ -382,7 +404,7 @@ async fn history(
     let now = state.now();
     let read = spawn_blocking(move || {
         let events = history.page(now, filter.as_deref(), offset, PER_PAGE + 1)?;
-        Ok::<_, vre_bridge_store::history::HistoryError>((events, history.projects(now)?))
+        Ok::<_, HistoryError>((events, history.projects(now)?))
     })
     .await;
     let (mut events, in_history) = match read {
@@ -460,9 +482,11 @@ struct ShownProject {
     shortcode: String,
     server: String,
     tokens: TokenStatus,
+    empty: bool,
     last_refresh: Option<Outcome>,
     last_write: Option<ShownWrite>,
     size: Size,
+    left_out: ShownLeftOut,
 }
 
 /// The last write: how long ago, its UTC minute and its RFC 3339 instant.
@@ -473,7 +497,13 @@ struct ShownWrite {
 }
 
 impl ShownProject {
-    fn new(entry: &AllowlistEntry, tokens: TokenStatus, ledger: Option<ProjectState>, now: DateTime<Utc>) -> Self {
+    fn new(
+        entry: &AllowlistEntry,
+        (tokens, empty): (TokenStatus, Option<EmptyRecord>),
+        ledger: Option<ProjectState>,
+        left_out: &[LeftOut],
+        now: DateTime<Utc>,
+    ) -> Self {
         let online = ledger.and_then(|state| match state.status {
             LedgerStatus::Online { last_write, sizes } => Some((last_write, sizes)),
             LedgerStatus::Unknown | LedgerStatus::Offline => None,
@@ -489,18 +519,38 @@ impl ShownProject {
                 datetime: at.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
             })
         });
-        let size = match (tokens, online) {
+        let size = match (&tokens, online) {
             (TokenStatus::Offline, _) => Size::None,
             (_, Some((_, Some(sizes)))) => Size::Bytes(sizes.sync.saturating_add(sizes.media)),
             _ => Size::NotMeasured,
+        };
+        let left_out = match &tokens {
+            TokenStatus::Offline => {
+                empty
+                    .as_ref()
+                    .map_or(ShownLeftOut::NothingOnline, |record| ShownLeftOut::Counted {
+                        resources: record.left_out_resources,
+                        values: record.left_out_values,
+                    })
+            }
+            TokenStatus::Unreadable => ShownLeftOut::NotKnown,
+            TokenStatus::Online(generation) => left_out
+                .iter()
+                .find(|of| of.project == entry.shortcode && of.generation == generation.as_str())
+                .map_or(ShownLeftOut::NotKnown, |of| ShownLeftOut::Counted {
+                    resources: of.resources,
+                    values: of.values,
+                }),
         };
         Self {
             shortcode: entry.shortcode.clone(),
             server: entry.server.as_str().to_owned(),
             tokens,
+            empty: empty.is_some(),
             last_refresh: ledger.and_then(|state| state.last_outcome),
             last_write,
             size,
+            left_out,
         }
     }
 
@@ -508,8 +558,9 @@ impl ShownProject {
         let state = if refreshing {
             RowState::Refreshing
         } else {
-            match self.tokens {
-                TokenStatus::Online => RowState::Online,
+            match &self.tokens {
+                TokenStatus::Online(_) => RowState::Online,
+                TokenStatus::Offline if self.empty => RowState::Empty,
                 TokenStatus::Offline => RowState::Offline,
                 TokenStatus::Unreadable => RowState::Unreadable,
             }
@@ -530,6 +581,7 @@ impl ShownProject {
                 datetime: &write.datetime,
             }),
             size: self.size,
+            left_out: self.left_out,
         }
     }
 }
@@ -684,7 +736,7 @@ fn delta_of(fields: &HashMap<String, String>) -> Option<Delta> {
 async fn is_online(active: &Active, shortcode: &str) -> bool {
     let (subtrees, shortcode) = (active.subtrees.clone(), shortcode.to_owned());
     match spawn_blocking(move || subtrees.token_status(&shortcode)).await {
-        Ok(tokens) => tokens == TokenStatus::Online,
+        Ok(tokens) => matches!(tokens, TokenStatus::Online(_)),
         Err(e) => {
             error!(error = %e, "a project's tokens cannot be read for an override's confirmation");
             false

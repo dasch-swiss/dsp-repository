@@ -357,6 +357,7 @@ fn test_every_outcome_a_report_carries_is_stored() {
     let outcomes = [
         Outcome::Unchanged,
         Outcome::Refreshed,
+        Outcome::Empty,
         Outcome::Refused(RefusalReason::PublicGuard),
         Outcome::Failed(FailureReason::Busy),
         Outcome::Removed,
@@ -369,6 +370,7 @@ fn test_every_outcome_a_report_carries_is_stored() {
             duration: Duration::from_secs(1),
             ended_at: utc(NOW),
             sizes: None,
+            left_out: None,
             trigger: Trigger::Nightly,
             event_key: None,
         });
@@ -387,6 +389,7 @@ fn test_every_outcome_a_report_carries_is_stored() {
         [
             (Kind::Refresh, Some("unchanged".to_owned())),
             (Kind::Refresh, Some("refreshed".to_owned())),
+            (Kind::Refresh, Some("empty".to_owned())),
             (Kind::Refresh, Some("refused".to_owned())),
             (Kind::Refresh, Some("failed".to_owned())),
             (Kind::Withdrawn, None),

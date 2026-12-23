@@ -326,6 +326,8 @@ pub(crate) struct FakeVre {
     clock: Arc<FakeClock>,
     plays: BTreeMap<String, Plays>,
     lookup_takes: BTreeMap<String, TimeDelta>,
+    changed: usize,
+    file: Option<&'static str>,
     calls: Mutex<Vec<Call>>,
 }
 
@@ -335,6 +337,8 @@ impl FakeVre {
             clock,
             plays: BTreeMap::new(),
             lookup_takes: BTreeMap::new(),
+            changed: 1,
+            file: None,
             calls: Mutex::default(),
         }
     }
@@ -347,6 +351,16 @@ impl FakeVre {
     /// Each lookup of the project moves the clock forward by `by`.
     pub(crate) fn lookup_takes(mut self, shortcode: &str, by: TimeDelta) -> Self {
         self.lookup_takes.insert(shortcode.to_owned(), by);
+        self
+    }
+
+    pub(crate) fn without_changes(mut self) -> Self {
+        self.changed = 0;
+        self
+    }
+
+    pub(crate) fn serves_files(mut self, content: &'static str) -> Self {
+        self.file = Some(content);
         self
     }
 
@@ -397,7 +411,7 @@ impl Vre for FakeVre {
 
     async fn changes(&self, _server: &ServerId, iri: &str, _cutoff: DateTime<Utc>) -> Result<Changes, ClientError> {
         self.record("changes", shortcode(iri));
-        Ok(Changes { as_of: FAKE_AS_OF.to_owned(), count: 1 })
+        Ok(Changes { as_of: FAKE_AS_OF.to_owned(), count: self.changed })
     }
 
     async fn export(&self, _server: &ServerId, iri: &str) -> Result<ExportTrigger, ClientError> {
@@ -448,9 +462,13 @@ impl Vre for FakeVre {
         &self,
         _server: &ServerId,
         _url: &str,
-        _into: &Path,
+        into: &Path,
         _max_bytes: u64,
     ) -> Result<u64, FileError> {
-        Err(FileError::Failed(unavailable("file")))
+        let Some(content) = self.file else {
+            return Err(FileError::Failed(unavailable("file")));
+        };
+        std::fs::write(into, content).unwrap();
+        Ok(content.len() as u64)
     }
 }

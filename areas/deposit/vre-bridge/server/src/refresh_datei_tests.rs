@@ -259,7 +259,7 @@ async fn test_datei_project_mapping_a_document_is_refused() {
 }
 
 #[tokio::test]
-async fn test_datei_project_with_a_restricted_view_text_is_refused_by_the_guard_before_any_download() {
+async fn test_datei_project_mapping_a_left_out_text_is_refused_before_any_download() {
     let dsp = MockServer::start().await;
     let restricted = |lines: String| {
         let value_permissions = format!("values/file> <{KB}hasPermissions> \"{PUBLIC}\"");
@@ -272,7 +272,20 @@ async fn test_datei_project_with_a_restricted_view_text_is_refused_by_the_guard_
     files(&dsp, None).await;
     let env = datei_env(&dsp);
 
-    env.assert_ends_untouched(SC, Outcome::Refused(RefusalReason::PublicGuard))
+    env.assert_ends_untouched(SC, Outcome::Refused(RefusalReason::FileMapping))
+        .await;
+    assert!(file_requests(&dsp).await.is_empty());
+}
+
+#[tokio::test]
+async fn test_datei_project_mapping_a_left_out_resource_is_refused_before_any_download() {
+    let dsp = MockServer::start().await;
+    let hidden = |lines: String| lines.replacen(PUBLIC, "V knora-admin:ProjectMember", 1);
+    forced(&dsp, SC, datei_dump(Some(("http://rdfh.ch/0001/TEI", &hidden)))).await;
+    files(&dsp, None).await;
+    let env = datei_env(&dsp);
+
+    env.assert_ends_untouched(SC, Outcome::Refused(RefusalReason::FileMapping))
         .await;
     assert!(file_requests(&dsp).await.is_empty());
 }

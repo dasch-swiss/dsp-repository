@@ -334,6 +334,7 @@ impl Renderer for JsonRenderer {
                 "cleaned_up": outcome.cleaned_up,
                 "reused": outcome.reused,
                 "created_at": outcome.created_at.map(|dt| dt.to_rfc3339()),
+                "includes_admin": outcome.includes_admin,
             },
         });
         writeln!(

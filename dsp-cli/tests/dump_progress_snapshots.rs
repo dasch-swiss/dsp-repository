@@ -149,3 +149,17 @@ fn json_progress_discard_other_project_sequence() {
     );
     insta::assert_snapshot!(out);
 }
+
+#[test]
+fn human_progress_admin_data_not_reported() {
+    let (buf, w) = shared_buf();
+    HumanProgress::with_writer(w).report(&DumpEvent::AdminDataNotReported).unwrap();
+    insta::assert_snapshot!(buf_to_string(&buf));
+}
+
+#[test]
+fn json_progress_admin_data_not_reported() {
+    let (buf, w) = shared_buf();
+    JsonProgress::with_writer(w).report(&DumpEvent::AdminDataNotReported).unwrap();
+    insta::assert_snapshot!(buf_to_string(&buf));
+}

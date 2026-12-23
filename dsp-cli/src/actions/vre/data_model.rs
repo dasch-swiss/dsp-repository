@@ -469,7 +469,7 @@ mod tests {
             &self,
             _server: &str,
             _project_iri: &str,
-            _skip_assets: bool,
+            _options: crate::model::DumpOptions,
             _token: &str,
         ) -> Result<crate::model::CreateDumpOutcome, Diagnostic> {
             unimplemented!("create_project_dump not used in data-model action tests")

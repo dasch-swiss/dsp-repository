@@ -96,11 +96,28 @@ dsp auth login -s prod -u you@example.org      # once; token is cached
 dsp vre project dump -s prod --project 0803     # writes ./0803-<timestamp>.zip
 ```
 
-Re-running `dump` for the same project is idempotent — it adopts an in-progress or
-completed dump rather than erroring. The server holds **one dump at a time across
+Re-running the same `dump` command is idempotent — it adopts the project's in-progress
+or completed dump rather than erroring. The server holds **one dump at a time across
 the whole instance**; if another project occupies the slot, `dump` refuses rather
 than touching it. See `dsp vre project dump --help` for `--skip-assets`,
 `--output`, `--replace`, and `--delete`.
+
+A dump leaves out **admin data**: the project record, groups and permissions, and
+the project's users with their names, email addresses and password hashes. Importing
+the dump into another DSP server needs that data; ask for it with `--include-admin`,
+and treat the file as personal data:
+
+```
+dsp vre project dump -s prod --project 0803 --include-admin
+```
+
+- `dump` refuses to adopt an existing dump that has admin data you did not ask for,
+  or lacks admin data you did ask for. Add `--replace` to get a fresh one.
+- Some servers cannot leave admin data out. Without `--include-admin`, `dump` then
+  warns on stderr and still downloads the file, which contains personal data.
+- With `-j`, `data.includes_admin` says whether the file holds admin data. It is
+  `false` only when the server confirms that. In `csv`, `tsv` and `lines`, ask for it
+  with `--columns path,includes_admin`.
 
 ## Ask a question the curated commands don't answer
 

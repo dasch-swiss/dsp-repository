@@ -669,6 +669,9 @@ html[data-align="justify"] .record__intro .prose > p {
 .filterchip:hover .filterchip__x { opacity: 1; }
 .filterchip--query { padding-left: 0.55em; }
 .filterchip--query .q { font-family: var(--font-text); font-style: italic; font-size: 1.15em; letter-spacing: 0; }
+@media (forced-colors: active) {
+  .filterchip { border: 1px solid; }
+}
 .filterbar__clear { font-family: var(--font-meta); font-size: var(--size-1); color: var(--ink-faint); text-decoration: underline; text-underline-offset: 0.15em; cursor: pointer; background: transparent; border: 0; }
 .filterbar__clear:hover { color: var(--accent-strong); }
 .facet-group__titlerow { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-3); }

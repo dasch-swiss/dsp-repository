@@ -467,3 +467,97 @@ test("a list on a parameterised route is narrowed under its own address", async 
   );
   await expectCopyLinkShowsTheSameView(page);
 });
+
+test("forced colours mark the current order and view", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto(KITES);
+  await order(page).click();
+  const colours = (selector: string) =>
+    page.locator(selector).evaluateAll((els) =>
+      els.map((el) => {
+        const { backgroundColor, color } = getComputedStyle(el);
+        return { backgroundColor, color };
+      }),
+    );
+  const highlight = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement("div"));
+    probe.style.cssText =
+      "forced-color-adjust:none;background:Highlight;color:HighlightText";
+    const { backgroundColor, color } = getComputedStyle(probe);
+    probe.remove();
+    return { backgroundColor, color };
+  });
+
+  for (const control of [".orderctl__opt", ".viewtoggle__opt"]) {
+    const [current] = await colours(`${control}[aria-current="true"]`);
+    const others = await colours(`${control}:not([aria-current="true"])`);
+    expect(current).toEqual(highlight);
+    expect(others.length).toBeGreaterThan(0);
+    for (const other of others) {
+      expect(other.backgroundColor).not.toBe(highlight.backgroundColor);
+    }
+  }
+});
+
+for (const [name, appearance, forcedColors] of [
+  ["light", "light", "none"],
+  ["dark", "dark", "none"],
+  ["forced colours", "light", "active"],
+] as const) {
+  test(`${name}: the focus ring of the order and view options is inside them and stands out`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ forcedColors });
+    await page.goto(`${KITES}?view=grid&appearance=${appearance}`);
+    await expect(page.locator('html[data-appearance="dark"]')).toHaveCount(
+      appearance === "dark" ? 1 : 0,
+    );
+    await order(page).press("Enter");
+
+    for (const control of [".orderctl__opt", ".viewtoggle__opt"]) {
+      for (const state of ['[aria-current="true"]', ":not([aria-current])"]) {
+        const option = page.locator(`${control}${state}`).first();
+        await option.focus();
+        const ring = await option.evaluate((el) => {
+          const pixel = document.createElement("canvas").getContext("2d", {
+            willReadFrequently: true,
+          });
+          if (!pixel) throw new Error("no canvas");
+          const luminance = (...layers: string[]) => {
+            for (const layer of layers) {
+              pixel.fillStyle = layer;
+              pixel.fillRect(0, 0, 1, 1);
+            }
+            const [r, g, b] = [...pixel.getImageData(0, 0, 1, 1).data].map(
+              (c) =>
+                c / 255 <= 0.04045
+                  ? c / 255 / 12.92
+                  : ((c / 255 + 0.055) / 1.055) ** 2.4,
+            );
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          };
+          const fills: string[] = [];
+          for (let at: Element | null = el; at; at = at.parentElement) {
+            fills.unshift(getComputedStyle(at).backgroundColor);
+          }
+          const { outlineColor, outlineOffset, outlineStyle, outlineWidth } =
+            getComputedStyle(el);
+          const [dark, light] = [
+            luminance("white", ...fills),
+            luminance("white", ...fills, outlineColor),
+          ].sort((a, b) => a - b);
+          return {
+            contrast: (light + 0.05) / (dark + 0.05),
+            style: outlineStyle,
+            reach:
+              Number.parseFloat(outlineOffset) +
+              Number.parseFloat(outlineWidth),
+          };
+        });
+        expect(ring.style, `${control}${state}`).toBe("solid");
+        expect(ring.reach, `${control}${state}`).toBeLessThanOrEqual(0);
+        expect(ring.contrast, `${control}${state}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+}

@@ -5,7 +5,7 @@
 /// How a refresh, or a removal, ended for one project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
-    /// The change check listed nothing; the tokens were left as they were.
+    /// Nothing differs from what is online; the tokens were left as they were.
     Unchanged,
     /// A new generation was written and both tokens name it.
     Refreshed,

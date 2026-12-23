@@ -849,7 +849,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   the sign-in redirect; outside `staff`: the 403 in the bridge's header, logged by account id and groups); start-time sweep and
   recovery under the lock; the expiry pass, a recovery every minute under the lock when it is free
   (`expiry.rs`); the schedule of the nightly run in its time zone; the nightly run (record, sweep,
-  recovery, removal, then each project, a busy one retried); the refresh at start of the projects whose tokens do
+  recovery, removal, then each project, a busy one retried; on a Sunday an export of each, written only if it
+  differs from what is online); the refresh at start of the projects whose tokens do
   not match the bridge (`start_refresh.rs`), beside the schedule; the operator's refresh with its exit status; a member's
   refresh from the page (`page_refresh.rs`), in a background task under the same lock; and
   one refresh of a project (`Refresher`), from recovery and the change check through the export, the lift,
@@ -886,7 +887,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `Outcome::{exit_code, as_str, reason}`, `FileMapping::{parse, entries, iris}`, `plan_files`, `manifest_bytes`,
   `FILE_MAPPING`, `Delta`, `Overrides`, `Allowlist::apply`, `Refusal`.
   The `vre_bridge_store` library: `new_generation_name`, `Subtrees::{new, root, begin, read_tokens, recover, recover_project,
-  remove_unlisted, tokenless_projects, token_status, pending_removal}`, `history::History::{open, append, end, prune, page}`,
+  remove_unlisted, tokenless_projects, token_status, pending_removal, holds_output}`, `history::History::{open, append, end, prune, page}`,
   `RETENTION`, `Online`, `GenerationWriter::{generation, write, write_from, copy_tree, copy_file,
   write_rights_record, sizes, commit, abort}`, `Lock::{try_acquire, nightly_done_on, record_nightly,
   starts_cut_short, record_start, clear_starts}`, `sweep_work_dir`, `is_swept`,

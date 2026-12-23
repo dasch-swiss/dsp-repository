@@ -231,6 +231,10 @@ impl Refresher {
                 self.clock.now() + FORCED_CUTOFF_AHEAD
             }
             Decision::CheckChanges { cutoff } => cutoff,
+            Decision::CompareOutput => {
+                info!("the project is exported to compare it with what is online");
+                self.clock.now() + FORCED_CUTOFF_AHEAD
+            }
         };
         let changes = self
             .vre
@@ -319,6 +323,17 @@ impl Refresher {
             .await?;
         let (snapshot, selected) = self.lift(dump_dir).await?;
         let mapped = self.mapped(entry, &selected).await?;
+        let (snapshot, mapped) = match (&start.decision, &start.previous) {
+            (Decision::CompareOutput, Some(online)) => {
+                let compared = self.compare(entry, online.clone(), snapshot, mapped).await?;
+                if compared.same {
+                    info!("the export's output is what is online; nothing is replaced");
+                    return Ok(Done { outcome: Outcome::Unchanged, sizes: None });
+                }
+                (compared.snapshot, compared.mapped)
+            }
+            _ => (snapshot, mapped),
+        };
         let files = match mapped {
             Some(Mapped { manifest, planned }) => {
                 let (downloads, downloaded_bytes) = self.download_all(server, planned, work).await?;
@@ -394,6 +409,23 @@ impl Refresher {
             Outcome::Failed(FailureReason::Internal)
         })?;
         Ok(Some(Mapped { manifest, planned: plan.downloads }))
+    }
+
+    async fn compare(
+        &self,
+        entry: &AllowlistEntry,
+        online: Generation,
+        snapshot: Snapshot,
+        mapped: Option<Mapped>,
+    ) -> Result<Compared, Stop> {
+        let subtrees = self.subtrees.clone();
+        let shortcode = entry.shortcode.clone();
+        self.blocking("comparing with what is online", FailureReason::Store, move || {
+            let manifest = mapped.as_ref().map(|mapped| mapped.manifest.as_slice());
+            let same = subtrees.holds_output(&shortcode, &online, &mut snapshot.reader(), manifest);
+            Ok::<_, StoreError>(Compared { same, snapshot, mapped })
+        })
+        .await
     }
 
     async fn check_space(
@@ -695,6 +727,12 @@ struct Token {
 struct Mapped {
     manifest: Vec<u8>,
     planned: Vec<Download>,
+}
+
+struct Compared {
+    same: bool,
+    snapshot: Snapshot,
+    mapped: Option<Mapped>,
 }
 
 /// A project's mapped files, ready to be written: the manifest's bytes, and each downloaded text

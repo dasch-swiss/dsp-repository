@@ -36,6 +36,7 @@ impl Running {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Demand {
     IfChanged,
+    IfOutputDiffers,
     Always,
 }
 
@@ -86,6 +87,8 @@ pub enum Decision {
     /// Ask the change check for resources changed at or after `cutoff`, T − 60 s at T's full
     /// precision; refresh only if it lists any.
     CheckChanges { cutoff: DateTime<Utc> },
+    /// Take an export and refresh only if its output differs from what is online.
+    CompareOutput,
 }
 
 /// What a refresh of `entry`'s project does first, given its tokens.
@@ -123,7 +126,8 @@ pub fn decide(
         .and_then(|t| t.with_timezone(&Utc).checked_sub_signed(CUTOFF_MARGIN));
     match (demand, cutoff) {
         (Demand::Always, _) => Decision::Forced(RefreshReason::Operator),
-        (Demand::IfChanged, None) => Decision::Forced(RefreshReason::MissingToken),
+        (Demand::IfChanged | Demand::IfOutputDiffers, None) => Decision::Forced(RefreshReason::MissingToken),
         (Demand::IfChanged, Some(cutoff)) => Decision::CheckChanges { cutoff },
+        (Demand::IfOutputDiffers, Some(_)) => Decision::CompareOutput,
     }
 }

@@ -27,6 +27,11 @@ once per local date across processes (the **Nightly-run record**); a missed one 
 allowlisted project, removes the projects no longer on the **Allowlist**, then refreshes each allowlisted
 project, retrying one whose slot is **Busy** later in the same run a bounded number of times.
 
+**Weekly full export**:
+What the **Nightly run** whose local date is a Sunday does: whatever the **Change check** would list, which it asks
+for **T** alone, it exports every allowlisted project and replaces only one whose **Interim snapshot** or **File manifest** differs from what is online.
+_Avoid_: resync, forced refresh (that one always writes).
+
 **Refresh at start**:
 What the bridge does each time it starts, in the background: once it has the **Lock file**'s lock, it refreshes the
 projects of the **Effective allowlist** whose **Ready tokens** are missing or do not match the running bridge (see
@@ -198,10 +203,11 @@ the project. `vre-bridge-core`'s `inputs_digest` defines what is hashed and in w
 A **Refresh** that does not wait for the **Change check** to report a change: a token is missing or broken in a
 subtree, the `sync` token's **T** cannot be read, a token names another server than the **Allowlist** entry or
 records another interim format version, transformation version or **Inputs digest** than the running bridge's,
-or an operator asked. Otherwise the change check asks from **T** minus 60 seconds. `vre-bridge-core`'s `decide`.
+or a person asked. Otherwise the change check asks from **T** minus 60 seconds, or, in the **Weekly full export**,
+the output is compared with what is online. `vre-bridge-core`'s `decide`.
 
 **Outcome**:
-How a **Refresh** ended: unchanged (the change check listed nothing), refreshed, refused or failed; and, from
+How a **Refresh** ended: unchanged (the change check listed nothing, or the **Weekly full export** gave what is online), refreshed, refused or failed; and, from
 the **Nightly run**'s removal only, removed. The **Operator's refresh** exits `0` for unchanged or refreshed,
 `2` for refused and `1` for failed; before any refresh, `64` when the bridge is inactive, the project not
 allowlisted or `deposit-server`'s configuration does not load, `75` when the lock is held. A refused or failed refresh leaves the project's tokens as they were.

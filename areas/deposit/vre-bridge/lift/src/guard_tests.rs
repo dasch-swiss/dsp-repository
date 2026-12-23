@@ -409,6 +409,31 @@ fn every_pinned_dump_lifts_to_its_golden_bytes() {
     assert!(cases > 0, "no pinned case found");
 }
 
+#[test]
+fn a_pinned_dump_with_its_lines_in_another_order_lifts_to_the_same_bytes() {
+    let case = Path::new(PINNED).join("rich");
+    let golden = std::fs::read_to_string(case.join("golden.nq")).unwrap();
+    type Reorder = fn(&mut Vec<&str>);
+    let reorders: [(&str, Reorder); 2] = [
+        ("reversed", |lines| lines.reverse()),
+        ("sorted", |lines| lines.sort_unstable()),
+    ];
+    for (what, reorder) in reorders {
+        let dir = TempDir::new();
+        let rdf = dir.path().join("data/rdf");
+        std::fs::create_dir_all(&rdf).unwrap();
+        for name in ["data.nq", "ontology-0.nq"] {
+            let original = std::fs::read_to_string(case.join("dump/data/rdf").join(name)).unwrap();
+            let mut lines: Vec<&str> = original.lines().collect();
+            reorder(&mut lines);
+            assert_ne!(lines, original.lines().collect::<Vec<_>>(), "{what} {name}");
+            std::fs::write(rdf.join(name), lines.join("\n") + "\n").unwrap();
+        }
+
+        assert!(lifted_bytes(dir.path()) == golden, "{what}");
+    }
+}
+
 // ---------------------------------------------------------------- the selected files
 
 #[test]

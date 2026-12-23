@@ -143,13 +143,32 @@ The **nightly run** starts at `EDITOR_VRE_BRIDGE_NIGHTLY_AT` in `EDITOR_VRE_BRID
 lock, skips the night if it already ran (the date is recorded in `<LOCK_FILE>.nightly`, written first), deletes
 leftover dump directories, recovers, withdraws projects no longer on the allowlist, then refreshes each
 allowlisted project. A project whose server's dump slot is busy is retried `EDITOR_VRE_BRIDGE_DUMP_RETRIES` times,
-`EDITOR_VRE_BRIDGE_DUMP_RETRY_SECS` apart, then fails. A missed run is not caught up, and a run cut short by a
+`EDITOR_VRE_BRIDGE_DUMP_RETRY_SECS` apart, then fails. The nightly run
+of a Sunday, by the local date it is scheduled for, is the weekly full export ([below](#the-weekly-full-export)).
+A missed run is not caught up, and a run cut short by a
 restart is not resumed that night, though the refresh at start takes the projects that no longer match: for the
 others the [operator's refresh](#the-operators-refresh) is the lever.
 
 A withdrawal removes the project's Ready tokens in one run and its data in a later one. An empty allowlist
 withdraws nothing, so that a lost setting removes no project: to withdraw the last project, delete its
 `.ready` file in both locations by hand, `sync` first.
+
+### The weekly full export
+
+The change check of the other nights sees changed resources only. On Sundays the nightly run therefore exports every
+allowlisted project, whatever the change check would list, and compares the snapshot and the file manifest with what
+is online before it downloads any mapped file. Equal: the outcome is `unchanged`, no token is replaced, and CPE and
+DaTEI notice nothing. Different, or what is online cannot be read: the project is refreshed as on any night. A project
+whose token is missing or does not match is refreshed without comparing. A project that fails is not exported in full
+again before the next Sunday; an operator's or a page refresh does it at once.
+
+A Sunday's `refused` or `failed` counts on its own. Monday's change check usually lists nothing and ends as
+`unchanged`, so the status page no longer shows the project's failure and no second night confirms it. The History
+page keeps the Sunday's entry, filtered by project if need be.
+
+An `unchanged` Sunday does not move the project's T, so the next nightly run may export a project again whose changes
+do not show in the output, and then writes it. The Sunday run takes one export per project, so it lasts longer and
+uses the servers' dump slots longer than on other nights.
 
 ## Settings
 
@@ -434,6 +453,8 @@ counter, or on `message="refresh ended"`, not on the level. Suggested alerts:
 
 - a project `refused` or `failed` two nights running (`trigger=nightly`; a refresh at start is tried again
   by the nightly run, one from the page by hand, and the operator's refresh exports no metrics);
+- any `refused` or `failed` outcome with `trigger=nightly` in the night to Sunday: the
+  [weekly full export](#the-weekly-full-export) is not repeated on Monday;
 - any `failed` outcome with `server=(none)`: a project no longer allowlisted could not be removed;
 - any `removed` outcome: a project left the allowlist, perhaps by a typo or by an [override](#overrides);
 - `vre_bridge.active` at `0` in a deployment that configures the bridge;
@@ -528,8 +549,8 @@ remove the leftovers, `areas/deposit/vre-bridge/`, its settings in ops-deploy an
 ## What to know
 
 - **The change check sees resources only.** A project whose ontology or lists change with no resource change, or
-  whose resources were erased, is not refreshed until a resource changes or a release bumps the format, the
-  transformation or its shipped inputs; an operator's refresh closes the gap at once.
+  whose resources were erased, is refreshed by the next [weekly full export](#the-weekly-full-export), so at most
+  about a week later; an operator's or a page refresh closes the gap at once.
 - **A busy dump slot** means another caller's export on that server: a leftover export of the bridge's own is
   recognised and deleted. Stage dumps from `stage` and `rdu-31`, prod from `prod`, both at 06:00 UTC
   (ops-deploy's `deposit` stack and its host_vars, December 2026), so the two deployments never wait on each

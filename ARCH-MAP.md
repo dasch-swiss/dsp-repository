@@ -1259,8 +1259,11 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   reader resolves a project through its token and reads only below the generation it names. Ends
   with the stand-ins.
 - **Key entities:** `Generation`, `ReadyToken`, `Provenance`, `TokenError`, `InvalidToken`, `ReadyTokenPoll`,
-  `LazyPoll`, `DEFAULT_POLL_INTERVAL`, `read_token`, `known_projects`
-- **Public interface:** `TOKEN_FILE`, `REPLACEMENT_RECORD_FILE` (the bridge's replacement record, which no reader opens), `TOKEN_VERSION`; `Generation::parse(&str) -> Option<Generation>`;
+  `LazyPoll`, `DEFAULT_POLL_INTERVAL`, `read_token`, `known_projects`, `EntryKind`
+- **Public interface:** `TOKEN_FILE`, `REPLACEMENT_RECORD_FILE` (the bridge's replacement record, which no reader opens), `TOKEN_VERSION`;
+  the names of the files the bridge writes into a generation (`SNAPSHOT_FILE`, `RIGHTS_RECORD_FILE`, `FILE_MANIFEST`);
+  `READABLE_INTERIM_FORMAT_VERSIONS`, the interim format versions `sync-store` reads;
+  `entry_kind(&Path) -> io::Result<EntryKind>`, what a path is, a symlink never followed; `Generation::parse(&str) -> Option<Generation>`;
   `is_server_id(&str) -> bool`;
   `ReadyToken::to_bytes` (the canonical encoding: compact JSON, fixed field order, one trailing
   newline) and `ReadyToken::parse(&[u8]) -> Result<ReadyToken, TokenError>`;
@@ -1277,7 +1280,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
   `tracing`; `tempfile` in tests only
 - **Used by:** areas/access/sync (`sync-store`) and areas/access/media (`media-store`), which resolve a
   project through its token, and each runs a `ReadyTokenPoll` of its own over its subtree through a `LazyPoll`; areas/deposit/vre-bridge (`vre-bridge-store`, the writing side;
-  `vre-bridge-core`, the token's type and `is_server_id`; `vre-bridge-server`, the token it builds);
+  `vre-bridge-core`, the token's type, `is_server_id` and the reserved names; `vre-bridge-server`, the token it
+  builds and the names it writes);
   areas/access/server's `testonly` package `//areas/access/server/testing` (`datei_bridge_fixture`, which
   writes a DaTEI project and its token as the bridge does, for `access-server`'s tests and `just datei-fixture`)
 - **Boundary rules:**
@@ -1289,8 +1293,8 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
     granted (**structure**: `testonly` and `visibility`; **review** for the rest; not yet in code:
     a `just check` grep for write calls on the subtrees outside `vre-bridge-*`, not scheduled).
   - A symlinked project directory or token is refused (**static-analysis**: the crate's tests);
-    `generation_dir` is a path only, so a reader refuses a symlink at and below it itself
-    (**review**).
+    `generation_dir` is a path only, so a reader refuses a symlink at and below it itself, through
+    `entry_kind` (**static-analysis**: `sync-store`'s and `media-store`'s tests).
   - Nothing assumes more of the file system than an atomic rename within one directory: no
     file-system notifications, no directory exchange, since the subtrees may be NFS (**review**).
 - **Durable state:** none; it reads the stand-in subtrees, which the VRE bridge owns.

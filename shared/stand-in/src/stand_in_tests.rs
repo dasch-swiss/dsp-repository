@@ -3,7 +3,10 @@ use std::{fs, io};
 
 use tempfile::TempDir;
 
-use crate::{known_projects, read_token, Generation, InvalidToken, Provenance, ReadyToken, TokenError, TOKEN_FILE};
+use crate::{
+    entry_kind, known_projects, read_token, EntryKind, Generation, InvalidToken, Provenance, ReadyToken, TokenError,
+    FILE_MANIFEST, RIGHTS_RECORD_FILE, SNAPSHOT_FILE, TOKEN_FILE,
+};
 
 const DIGEST: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -316,4 +319,45 @@ fn test_known_projects_symlinked_token_skipped() {
     std::os::unix::fs::symlink(root.path().join("elsewhere"), root.path().join("0803").join(TOKEN_FILE))
         .expect("link the token");
     assert_eq!(known_projects(root.path()).expect("list the root"), Vec::<String>::new());
+}
+
+#[test]
+fn test_file_names_are_the_published_ones() {
+    assert_eq!(TOKEN_FILE, ".ready");
+    assert_eq!(SNAPSHOT_FILE, "snapshot.nq");
+    assert_eq!(RIGHTS_RECORD_FILE, "access-rights.json");
+    assert_eq!(FILE_MANIFEST, "file-manifest.json");
+}
+
+#[test]
+fn test_entry_kind_tells_directories_and_regular_files() {
+    let root = TempDir::new().expect("tempdir");
+    let file = root.path().join("file");
+    fs::write(&file, "x").expect("write");
+
+    assert_eq!(entry_kind(root.path()).expect("a directory"), EntryKind::Directory);
+    assert_eq!(entry_kind(&file).expect("a file"), EntryKind::File);
+}
+
+#[test]
+fn test_entry_kind_does_not_follow_a_symlink() {
+    let root = TempDir::new().expect("tempdir");
+    let file = root.path().join("file");
+    fs::write(&file, "x").expect("write");
+    for (name, target) in [
+        ("to-file", file.as_path()),
+        ("to-dir", root.path()),
+        ("dangling", Path::new("gone")),
+    ] {
+        let link = root.path().join(name);
+        std::os::unix::fs::symlink(target, &link).expect("symlink");
+        assert_eq!(entry_kind(&link).expect("the link itself"), EntryKind::Other, "{name}");
+    }
+}
+
+#[test]
+fn test_entry_kind_nothing_there_is_not_found() {
+    let root = TempDir::new().expect("tempdir");
+    let error = entry_kind(&root.path().join("gone")).expect_err("nothing there");
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
 }

@@ -1086,7 +1086,9 @@ page id="home" route="/"
     fn search_bar_hostile_input_corpus_never_errors() {
         let project = good_search_project();
         let lang = make_lang_en();
-        let corpus = ["", " ", "\"", "(", ":", "-", "*", "AND"];
+        let corpus = [
+            "", " ", "\"", "(", ":", "-", "*", "AND", "a\0", "\0", "a\0b", "a\u{1}b", "a\u{7f}",
+        ];
 
         for q in corpus {
             let result = project.list_resources("Thing", &[search_where(q)], &[], Pagination::PerPage(20), 1, &lang);

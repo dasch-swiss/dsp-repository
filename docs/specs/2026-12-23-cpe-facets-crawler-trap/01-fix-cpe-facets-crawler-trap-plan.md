@@ -145,6 +145,5 @@ An agent's, not seen by Balduin yet:
 Step 2 follows step 1. One PR. Verification uses Alice (0854) from dsp-incubator as a local, uncommitted stand-in,
 because Incunabula has no facets.
 
-**Accepted gap:** without a committed project that has facets, the Playwright suite cannot hold the in-browser cases
-(quick ticks, typing during an answer, focus, Back). Router and component tests hold the rest. A faceted project in the
-suite is proposed as a follow-up.
+The in-browser cases (quick ticks, typing during an answer, focus, Back) are held by the Playwright suite on `kites`, a
+synthetic project with facets in its `fixtures/`. Router and component tests hold the rest.

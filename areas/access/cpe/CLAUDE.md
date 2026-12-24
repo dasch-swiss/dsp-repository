@@ -57,10 +57,13 @@ in both places.
 
 - **While iterating**: `bazel test //areas/access/cpe/...`, or one crate's package.
 - **`just validate-cpe`**: after changing a project folder, its shipped inputs or its stand-in.
-- **`just test-e2e-cpe`**: the Playwright suite in `web-e2e-tests/`, on Incunabula, axe included,
+- **`just test-e2e-cpe`**: the Playwright suite in `web-e2e-tests/`, axe included,
   against a release build (several minutes the first time). `just test-a11y-cpe` runs axe alone;
-  `a11y-cpe.yml` runs the suite in CI. It aborts requests to other origins and runs with reduced motion. Incunabula has
-  no facet panel and no search bar, so those components are covered by snapshots and `cpe-server`'s router tests only.
+  `a11y-cpe.yml` runs the suite in CI. It aborts requests to other origins and runs with reduced motion. Most specs run
+  on Incunabula, which has no facet panel and no search bar. The specs in `tests/kites/` cover those on `kites`, a
+  synthetic project a second server serves from `web-e2e-tests/fixtures/`: its config is
+  `fixtures/media/0001/<generation>/config.kdl`, and `fixtures/snapshot.mjs` writes its archive snapshot when the suite
+  starts. A case the filters need goes there as invented data, never as a project under `projects/` or a stand-in.
 - **`just lint-e2e`**: Biome over the suite and over `public/cpe.js`.
 - **Before committing**: `just check` and `just test`, as `CONVENTIONS.md` says.
 

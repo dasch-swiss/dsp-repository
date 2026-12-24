@@ -16,10 +16,9 @@
 use std::collections::{HashMap, HashSet};
 
 use cpe_core::ir::{
-    any_facet_selected, Component, CropImage, EditionBook, EditionCardsPayload, FacetGroup, IncomingLinks, MediaThumb,
-    MemberHeader, Page, Pagination, PropertyLabel, Representation, RepresentationKind, Resource, ResourceLink,
-    ShowcaseCase, ShowcaseRemark, Sort, SortDir, SortKey, StripRowPayload, TimelinePayload, Value, WhereClause,
-    WoodcutCasesPayload,
+    Component, CropImage, EditionBook, EditionCardsPayload, FacetGroup, IncomingLinks, MediaThumb, MemberHeader, Page,
+    Pagination, PropertyLabel, Representation, RepresentationKind, Resource, ResourceLink, ShowcaseCase,
+    ShowcaseRemark, Sort, SortDir, SortKey, StripRowPayload, TimelinePayload, Value, WhereClause, WoodcutCasesPayload,
 };
 use cpe_core::lang::Lang;
 use cpe_core::util::is_active_search_query;
@@ -211,12 +210,7 @@ fn build_components(
 
     // ── Pass 1.5: pre-resolve every FacetPanel's groups ───────────────────────
     //
-    // Computed ONCE, before pass 2, so the `ResourceList` arm below can gate
-    // `has_active_facets` on the SAME resolved-selection data the
-    // `FacetPanel` arm renders (`any_facet_selected`) — never on
-    // `facet_wheres` non-emptiness (a hand-crafted bogus value like
-    // `?role=NOPE` produces a non-empty `TargetIn` clause without selecting
-    // any REAL option). A page has at
+    // A page has at
     // most one `FacetPanel` (`DuplicateSingletonComponent`), so `target`
     // collisions are not a concern in practice, but `HashMap` handles a
     // last-write-win degrade gracefully regardless.
@@ -334,20 +328,7 @@ fn build_components(
                         merged.extend(fw.iter().cloned());
                     }
                 }
-                // `has_active_facets` gates whether to compute `unfiltered_total`
-                // below (config wheres only) — deliberately NOT derived from
-                // `facet_wheres` non-emptiness (a hand-crafted bogus value like
-                // `?role=NOPE` produces a non-empty `TargetIn` clause that
-                // matches zero real rows) but from the SAME
-                // `any_facet_selected` predicate the pre-resolved
-                // `facet_groups_by_target` (pass 1.5) and the narrowed-to-zero
-                // rendering surface both use, so copy and count can never
-                // disagree.
-                let has_active_facets = id
-                    .as_deref()
-                    .and_then(|list_id| facet_groups_by_target.get(list_id))
-                    .map(|groups| any_facet_selected(groups))
-                    .unwrap_or(false);
+                let has_active_facets = id.as_deref().is_some_and(|list_id| facet_wheres.contains_key(list_id));
 
                 // Merge in the search-bar's narrowing clause, if this list has an
                 // active search query targeting it (Component::SearchBar.target ==

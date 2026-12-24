@@ -273,6 +273,8 @@ Incunabula has no search bar. A project with one has a request these figures do 
 ## Tests that start the binary
 
 DPE's Playwright suite starts `access-server` without `CPE_BASE`, so CPE is not mounted in it. CPE's suite
-(`areas/access/cpe/web-e2e-tests`, `just test-e2e-cpe`) sets `CPE_BASE=/cpe` and `DPE_SITE_ADDR=127.0.0.1:4102`
-and nothing else, so the binary serves the committed data of project 0803 from the repository root; it waits for
-`/cpe/incunabula/` to answer, not for `/healthz`. `just run` and `just dev` set `CPE_BASE=/cpe`.
+(`areas/access/cpe/web-e2e-tests`, `just test-e2e-cpe`) starts it twice. The first sets `CPE_BASE=/cpe` and
+`DPE_SITE_ADDR=127.0.0.1:4102` and nothing else, so the binary serves the committed data of project 0803 from the
+repository root. The second, on port 4103, also points `CPE_PROJECTS_DIR`, `SYNC_DATA_DIR` and `MEDIA_DATA_DIR` at the
+suite's `fixtures/`, the synthetic project `kites`. The suite waits for each project's front page to answer, not for
+`/healthz`. `just run` and `just dev` set `CPE_BASE=/cpe`.

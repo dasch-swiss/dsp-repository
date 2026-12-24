@@ -13,8 +13,7 @@ use cpe_components::component::{
     resource_detail, resource_list, search_bar, values,
 };
 use cpe_core::ir::{
-    any_facet_selected, Component, DataArks, FacetGroup, NarrativeCompanion, NarrativeSide, Resource, SiteConfig,
-    TextAlign,
+    Component, DataArks, FacetGroup, NarrativeCompanion, NarrativeSide, Resource, SiteConfig, TextAlign,
 };
 use cpe_core::labels::{
     chrome_lookup, class_plural_declared, nav_label, resolve_class_label, resolve_class_plural,
@@ -2191,13 +2190,8 @@ fn render_browse_group(
         None => (&[], false),
     };
     let faceted = facets_unreadable || !facet_groups.is_empty();
-    let (facet_keys, filters_active) = if facets_unreadable {
-        let keys = declared_facet_keys(page);
-        let active = has_value_for(ctx.current_query, &keys);
-        (keys, active)
-    } else {
-        (facet_panel::group_keys(facet_groups), any_facet_selected(facet_groups))
-    };
+    let facet_keys = declared_facet_keys(page);
+    let filters_active = has_value_for(ctx.current_query, &facet_keys);
     let narrowing = narrowing_of(group, page, ctx, site, &facet_keys, filters_active);
     let panel_cfg = facet_panel::FacetPanelCfg {
         list_id,
@@ -8988,8 +8982,8 @@ mod tests {
     /// narrowed-to-zero body here (there is no search-bar to have an
     /// "active query"), degrading to the quiet, wrong `p.resource-list__empty`
     /// "This class contains no resources" message even though a facet IS
-    /// actively selected. The new `cfg.narrowed` field (built from
-    /// `any_facet_selected` on the resolved `FacetGroup` data, independent of
+    /// actively selected. The new `cfg.narrowed` field (built from the
+    /// query's values for the declared facets, independent of
     /// any search-bar) must render `.search-empty` with ONLY "Clear all
     /// filters" (no "Clear search", no hint — both gated on an active query,
     /// which does not exist on this page at all).
@@ -10813,6 +10807,25 @@ mod tests {
         for query in ["role=", "other=1"] {
             assert!(out(query).contains(class_is_empty), "{query}");
         }
+    }
+
+    #[test]
+    fn a_list_narrowed_to_zero_by_an_unknown_facet_value_does_not_call_the_class_empty() {
+        let mut empty = list_data(0);
+        if let ComponentData::List(list) = &mut empty {
+            list.items.clear();
+        }
+        let components = [role_facet(false), ComponentData::Other, empty];
+        let out = |query| rendered(&make_faceted_search_page(), Some(query), &components);
+        let class_is_empty = "This class contains no resources";
+        let narrowed = out("role=no-such-value&sort=name");
+        assert!(!narrowed.contains(class_is_empty), "{narrowed}");
+        assert!(narrowed.contains("match these filters."), "{narrowed}");
+        assert!(
+            narrowed.contains(r#"href="/alice-in-daschland/characters?sort=name""#),
+            "a link drops the filters: {narrowed}"
+        );
+        assert!(out("role=").contains(class_is_empty));
     }
 
     #[test]

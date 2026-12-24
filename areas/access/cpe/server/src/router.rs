@@ -3808,6 +3808,18 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_unknown_facet_value_counts_as_a_filter_in_the_count_and_the_message() {
+        for uri in [
+            "/eta/widgets?category=no-such-value",
+            "/eta/widgets/_browse?category=no-such-value",
+        ] {
+            let (_, _, body) = get_eta(uri).await;
+            assert!(body.contains("0 of 3"), "{uri}: {body}");
+            assert!(body.contains("match these filters."), "{uri}: {body}");
+        }
+    }
+
+    #[tokio::test]
     async fn search_and_facet_both_narrow_in_either_order() {
         for query in ["q=widget&category=cat-a&sort=name", "category=cat-a&sort=name&q=widget"] {
             let body = browse_fragment(&format!("/eta/widgets/_browse?{query}")).await;

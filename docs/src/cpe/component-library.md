@@ -97,7 +97,7 @@ a URL that renders the same view.
 - **Every field has one owner.** `q` is the search field's, each facet option is a checkbox named by its property,
   `sort` is a hidden field of the order control and `view=grid` one of the view toggle. The form carries
   `lang` as a hidden field and no other pair of the query: a control's `name` hides the form's property of that name,
-  so a stray `elements=1` would break the scripts that read the form. `page` is never a field, so a changed view
+  so a stray `elements=1` would break the scripts that read the form (below, on DataStar's client). `page` is never a field, so a changed view
   starts at its first page. When the facet options cannot be read, a message takes the panel's place and the selected
   values are hidden fields, so the next change keeps them. A list that cannot be read keeps `sort` and `view=grid` the
   same way.
@@ -131,6 +131,12 @@ What DataStar's client (1.0.5) does, and what the markup does about it:
 - A morph matches elements by `id` first. Each checkbox has one, from the list, the property and the value, or a tick
   would pass to the option that takes its place. For the same reason a selected option keeps its place inside "Show N
   more" instead of moving up, which would lose the keyboard focus.
+- It reads the form's properties while it binds, sends and morphs it, and so do `cpe.js` and the image viewer. A field's
+  `name` hides the form's property of that name, inherited ones included, so `RESERVED_FACET_PROPERTIES`
+  (`cpe-core`'s `validate.rs`) refuses a facet property named like one a script reads or calls, and `submit`, which no
+  script reads now and which would break any later `form.submit()`. The list is those names and not every property a
+  form has, which would refuse `role` and `title`. `form-properties.spec.ts` records what the scripts read on the form
+  in a browser and fails on a name the list lacks, for example after an update of DataStar.
 
 `autocomplete="off"` on the form keeps the browser from restoring old ticks beside a list that does not match them
 on Back. A list without an `id` has no form around it: its order control is a plain `GET` form of its own.

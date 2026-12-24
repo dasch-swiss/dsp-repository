@@ -396,8 +396,14 @@ a.pager__num:hover { color: var(--accent-strong); }
 }
 .viewtoggle__opt:first-child { border-left: 0; }
 .viewtoggle__opt:hover { color: var(--ink); }
-.viewtoggle__opt:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.viewtoggle__opt:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .viewtoggle__opt[aria-current="true"] { background: var(--ink); color: var(--surface); }
+@media (forced-colors: active) {
+  .orderctl__opt[aria-current="true"],
+  .viewtoggle__opt[aria-current="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}
+.orderctl__opt[aria-current="true"]:focus-visible,
+.viewtoggle__opt[aria-current="true"]:focus-visible { outline-color: currentColor; outline-offset: -4px; }
 
 /* ---- the grid ------------------------------------------------------------ */
 .gm { list-style: none; margin: 0; padding: 0; }

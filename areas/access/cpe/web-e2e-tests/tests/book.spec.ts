@@ -286,6 +286,16 @@ test.describe("the page picker", () => {
     });
   }
 
+  async function openAndWaitForToggleEvent(page: Page) {
+    const toggled = await picker(page).evaluateHandle((el) => ({
+      done: new Promise<void>((resolve) => {
+        el.addEventListener("toggle", () => resolve(), { once: true });
+      }),
+    }));
+    await picker(page).locator("summary").click();
+    await toggled.evaluate(({ done }) => done);
+  }
+
   for (const [width, height] of [
     [900, 400],
     [1366, 650],
@@ -300,7 +310,7 @@ test.describe("the page picker", () => {
       await summary.evaluate((el) => {
         window.scrollBy(0, el.getBoundingClientRect().top - 120);
       });
-      await summary.click();
+      await openAndWaitForToggleEvent(page);
 
       const header = await page.locator(".shell__header").boundingBox();
       const panel = await picker(page).locator(".pk__panel").boundingBox();

@@ -1,6 +1,8 @@
 //! The selection and the public guard, through [`crate::lift`] on synthetic dumps
 //! written to a temporary directory.
 
+use std::path::Path;
+
 use oxigraph::model::Literal;
 
 use crate::guard::{Problem, SubjectKind, Violation};
@@ -24,10 +26,9 @@ fn lift(f: &Fixture) -> Result<Lifted, LiftError> {
 }
 
 fn output(f: &Fixture) -> String {
-    let lifted = lift(f).unwrap_or_else(|e| panic!("the fixture must lift: {e}"));
-    let mut bytes = Vec::new();
-    lifted.snapshot.write_to(&mut bytes).unwrap();
-    String::from_utf8(bytes).unwrap()
+    let dir = TempDir::new();
+    write_dump(f, &dir);
+    lifted_bytes(dir.path())
 }
 
 fn refusal(f: &Fixture) -> Vec<Violation> {
@@ -82,75 +83,13 @@ fn file(f: &mut Fixture, resource: &str, id: &str, class: &str, permissions: &st
     v
 }
 
-/// Every subject kind the guard checks, all viewable, a still image under
-/// restricted view, and a superseded, a deleted and an orphaned value and a
-/// deleted resource that grant the anonymous user nothing.
-fn rich_fixture() -> Fixture {
-    let mut f = Fixture::new();
-    f.onto_triple(&onto("isPartOfBook"), model::RDFS_SUBPROPERTYOF, nn(kb::IS_PART_OF));
-    f.onto_triple(&onto("hasSeqnum"), model::RDFS_SUBPROPERTYOF, nn(kb::SEQNUM));
-    page(&mut f, ZEBRA, Some(PUBLIC));
-    f.resource(APPLE, "Book", "Narrenschiff");
-    f.add(APPLE, kb::HAS_PERMISSIONS, plain("V knora-admin:UnknownUser"));
+const PINNED: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/pinned");
 
-    let current = text(&mut f, ZEBRA, "TEXT2", Some(PUBLIC));
-    let old = text(&mut f, ZEBRA, "TEXT1", Some(MEMBERS_ONLY));
-    f.add(&current, kb::PREVIOUS_VALUE, nn(&old));
-    // Markup: the current version carries its XML; the superseded one, never written, needs none.
-    for v in [&current, &old] {
-        let tag = format!("{v}/standoff/1");
-        f.add(v, kb::VALUE_HAS_STANDOFF, nn(&tag));
-        f.add(v, kb::VALUE_HAS_MAPPING, nn("http://rdfh.ch/standoff/mappings/StandardMapping"));
-        f.add(
-            &tag,
-            model::RDF_TYPE,
-            nn("http://www.knora.org/ontology/standoff#StandoffRootTag"),
-        );
-    }
-    f.add(&current, kb::VALUE_HAS_XML, plain("<text><p>TEXT2</p></text>"));
-    let deleted = text(&mut f, ZEBRA, "GONE", Some(MEMBERS_ONLY));
-    f.add(&deleted, kb::IS_DELETED, boolean("true"));
-    file(&mut f, ZEBRA, "IMAGE", kb::STILL_IMAGE_FILE_VALUE, RESTRICTED);
-
-    let seqnum = format!("{ZEBRA}/values/SEQ");
-    f.add(ZEBRA, &onto("hasSeqnum"), nn(&seqnum));
-    f.add(&seqnum, model::RDF_TYPE, nn(kb::INT_VALUE));
-    f.add(&seqnum, kb::VALUE_HAS_UUID, plain("SEQ"));
-    f.add(
-        &seqnum,
-        kb::VALUE_HAS_INTEGER,
-        Literal::new_typed_literal("7", nn(model::XSD_INTEGER)),
-    );
-    f.add(&seqnum, kb::HAS_PERMISSIONS, plain(PUBLIC));
-
-    let part = format!("{ZEBRA}/values/PART");
-    f.add(ZEBRA, &onto("isPartOfBook"), nn(APPLE));
-    f.add(ZEBRA, &onto("isPartOfBookValue"), nn(&part));
-    f.add(&part, model::RDF_TYPE, nn(kb::LINK_VALUE));
-    f.add(&part, model::RDF_SUBJECT, nn(ZEBRA));
-    f.add(&part, model::RDF_PREDICATE, nn(&onto("isPartOfBook")));
-    f.add(&part, model::RDF_OBJECT, nn(APPLE));
-    f.add(&part, kb::HAS_PERMISSIONS, plain(PUBLIC));
-
-    let link = format!("{ZEBRA}/values/LINK");
-    f.add(ZEBRA, &onto("hasBandTypeL"), nn(APPLE));
-    f.add(ZEBRA, &onto("hasBandTypeLValue"), nn(&link));
-    f.add(&link, model::RDF_TYPE, nn(kb::LINK_VALUE));
-    f.add(&link, model::RDF_SUBJECT, nn(ZEBRA));
-    f.add(&link, model::RDF_PREDICATE, nn(&onto("hasBandTypeL")));
-    f.add(&link, model::RDF_OBJECT, nn(APPLE));
-    f.add(&link, kb::HAS_PERMISSIONS, plain(PUBLIC));
-
-    let root = "http://rdfh.ch/lists/0803/ROOT";
-    f.add(root, model::RDF_TYPE, nn(kb::LIST_NODE));
-    f.add(root, kb::IS_ROOT_NODE, boolean("true"));
-    f.add(root, model::RDFS_LABEL, plain("Bandtypen"));
-
-    let mango = "http://rdfh.ch/0803/MANGO";
-    page(&mut f, mango, Some(MEMBERS_ONLY));
-    f.add(mango, kb::IS_DELETED, boolean("true"));
-    text(&mut f, mango, "OFDELETED", Some(MEMBERS_ONLY));
-    f
+fn lifted_bytes(dump: &Path) -> String {
+    let lifted = crate::lift(dump).unwrap_or_else(|e| panic!("{} must lift: {e}", dump.display()));
+    let mut bytes = Vec::new();
+    lifted.snapshot.write_to(&mut bytes).unwrap();
+    String::from_utf8(bytes).unwrap()
 }
 
 #[test]
@@ -411,7 +350,7 @@ fn two_violations_in_one_dump_are_both_reported_sorted_by_subject() {
 
 #[test]
 fn every_resource_and_representation_carries_one_access_right_and_unclassified() {
-    let out = output(&rich_fixture());
+    let out = lifted_bytes(&Path::new(PINNED).join("rich/dump"));
 
     let count = |subject: &str, predicate: &str| {
         out.lines()
@@ -436,7 +375,8 @@ fn every_resource_and_representation_carries_one_access_right_and_unclassified()
 
 #[test]
 fn lift_never_reads_admin_or_permission_graphs() {
-    let f = rich_fixture();
+    let mut f = Fixture::new();
+    page(&mut f, ZEBRA, Some(PUBLIC));
     let dir = TempDir::new();
     write_dump(&f, &dir);
     let rdf = dir.path().join("data").join("rdf");
@@ -445,25 +385,53 @@ fn lift_never_reads_admin_or_permission_graphs() {
     std::fs::write(rdf.join("admin.nq"), secret).unwrap();
     std::fs::write(rdf.join("permission.nq"), secret).unwrap();
 
-    let lifted = crate::lift(dir.path()).unwrap();
-
-    let mut bytes = Vec::new();
-    lifted.snapshot.write_to(&mut bytes).unwrap();
-    assert_eq!(String::from_utf8(bytes).unwrap(), output(&f));
+    assert_eq!(lifted_bytes(dir.path()), output(&f));
 }
 
 #[test]
-fn the_rich_fixture_lifts_to_the_pinned_golden_bytes() {
-    let golden = include_str!("../testdata/golden.nq");
+fn every_pinned_dump_lifts_to_its_golden_bytes() {
+    let mut cases = 0;
+    for case in std::fs::read_dir(PINNED).unwrap() {
+        let case = case.unwrap().path();
+        let golden = std::fs::read_to_string(case.join("golden.nq")).unwrap();
 
-    let out = output(&rich_fixture());
+        let out = lifted_bytes(&case.join("dump"));
 
-    assert!(
-        out == golden,
-        "the lift's output changed: raise TRANSFORMATION_VERSION (now {}) and replace testdata/golden.nq \
-         with the output below in the same commit\n{out}",
-        crate::TRANSFORMATION_VERSION
-    );
+        assert!(
+            out == golden,
+            "the lift's output changed: raise TRANSFORMATION_VERSION (now {}) and replace {}/golden.nq \
+             with the output below in the same commit\n{out}",
+            crate::TRANSFORMATION_VERSION,
+            case.display()
+        );
+        cases += 1;
+    }
+    assert!(cases > 0, "no pinned case found");
+}
+
+#[test]
+fn a_pinned_dump_with_its_lines_in_another_order_lifts_to_the_same_bytes() {
+    let case = Path::new(PINNED).join("rich");
+    let golden = std::fs::read_to_string(case.join("golden.nq")).unwrap();
+    type Reorder = fn(&mut Vec<&str>);
+    let reorders: [(&str, Reorder); 2] = [
+        ("reversed", |lines| lines.reverse()),
+        ("sorted", |lines| lines.sort_unstable()),
+    ];
+    for (what, reorder) in reorders {
+        let dir = TempDir::new();
+        let rdf = dir.path().join("data/rdf");
+        std::fs::create_dir_all(&rdf).unwrap();
+        for name in ["data.nq", "ontology-0.nq"] {
+            let original = std::fs::read_to_string(case.join("dump/data/rdf").join(name)).unwrap();
+            let mut lines: Vec<&str> = original.lines().collect();
+            reorder(&mut lines);
+            assert_ne!(lines, original.lines().collect::<Vec<_>>(), "{what} {name}");
+            std::fs::write(rdf.join(name), lines.join("\n") + "\n").unwrap();
+        }
+
+        assert!(lifted_bytes(dir.path()) == golden, "{what}");
+    }
 }
 
 // ---------------------------------------------------------------- the selected files

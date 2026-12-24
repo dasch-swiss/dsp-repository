@@ -12,7 +12,10 @@ use rusqlite::{Connection, OpenFlags, TransactionBehavior};
 use super::HistoryError;
 
 /// Ordered: index `i` is migration `i + 1`.
-pub(super) const MIGRATIONS: &[&str] = &[include_str!("migrations/0001_history.sql")];
+pub(super) const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/0001_history.sql"),
+    include_str!("migrations/0002_trigger_start.sql"),
+];
 
 /// How long a connection waits for another's lock before it gives up with `SQLITE_BUSY`.
 pub(super) const BUSY_TIMEOUT: Duration = Duration::from_secs(2);

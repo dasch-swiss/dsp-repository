@@ -17,3 +17,6 @@ areas/access/media/data/**/curation.csv text eol=lf
 
 # The VRE bridge's shipped inputs: their digest is over their bytes, which no checkout may convert.
 areas/deposit/vre-bridge/inputs/** -text
+
+# The VRE bridge's pinned cases are compared byte for byte.
+areas/deposit/vre-bridge/*/testdata/pinned/** -text

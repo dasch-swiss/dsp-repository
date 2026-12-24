@@ -64,7 +64,7 @@ pub(crate) fn banner(drift: Drift<'_>) -> Markup {
             p {
                 "This process runs a different allowlist than its environment ("
                 (differences.join("; "))
-                "); a restart reverts it."
+                "); a restart reverts it and, where needed, refreshes what was moved or removed."
             }
             div class="flex items-start gap-2 max-w-2xl" {
                 div class="flex-1 min-w-0" { (target) }
@@ -256,7 +256,7 @@ fn add_form(servers: &[&str], form: AddForm<'_>, refusal: Option<&str>) -> Marku
 
 /// A change waiting for the member's confirmation. `environment` is the server the
 /// environment's allowlist lists the project with, `None` when it does not list it: what the
-/// nightly run goes back to once a restart drops the override.
+/// bridge goes back to once a restart drops the override.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Confirmation<'a> {
     Add {
@@ -304,7 +304,7 @@ pub fn confirm(frame: &Frame<'_>, confirmation: Confirmation<'_>) -> Markup {
                     format!("The environment's allowlist lists {shortcode} from {server} too, so a restart keeps it.")
                 }
                 Some(listed) => {
-                    format!("{RESTART}, and the nightly run after it fetches {shortcode} from {listed} again.")
+                    format!("{RESTART}, and {shortcode} then comes from {listed} again.")
                 }
                 None => format!(
                     "{RESTART}, and the nightly run after it takes {shortcode} offline and later deletes its data."
@@ -313,7 +313,10 @@ pub fn confirm(frame: &Frame<'_>, confirmation: Confirmation<'_>) -> Markup {
             format!("The next nightly run fetches {shortcode} from {server} and {then}. {restart}")
         }
         Confirmation::Remove { shortcode } => {
-            format!("The next nightly run takes {shortcode} offline and later deletes its data; a restart reverts it.")
+            format!(
+                "The next nightly run takes {shortcode} offline and later deletes its data; a restart reverts it, \
+                 and fetches {shortcode} again if it is offline by then."
+            )
         }
     };
     let variant = if server.is_some() {
@@ -475,7 +478,8 @@ mod tests {
         assert!(
             out.contains(concat!(
                 "This process runs a different allowlist than its environment ",
-                "(083C: rdu-31 › stage; added 0854 from rdu-31; removed 0868); a restart reverts it."
+                "(083C: rdu-31 › stage; added 0854 from rdu-31; removed 0868); a restart reverts it ",
+                "and, where needed, refreshes what was moved or removed."
             )),
             "{out}"
         );
@@ -531,8 +535,7 @@ mod tests {
                 "Move 0868 to rdu-31?",
                 concat!(
                     "The next nightly run fetches 0868 from rdu-31 and replaces what is online. A restart drops this ",
-                    "override (on stage at every merge to main, about twice a day), and the nightly run after it ",
-                    "fetches 0868 from stage again."
+                    "override (on stage at every merge to main, about twice a day), and 0868 then comes from stage again."
                 ),
                 r#"<input type="hidden" name="action" value="server"><input type="hidden" name="shortcode" value="0868"><input type="hidden" name="server" value="rdu-31">"#,
                 "btn btn-primary",
@@ -571,7 +574,10 @@ mod tests {
             (
                 Confirmation::Remove { shortcode: "0803" },
                 "Remove 0803?",
-                "The next nightly run takes 0803 offline and later deletes its data; a restart reverts it.",
+                concat!(
+                    "The next nightly run takes 0803 offline and later deletes its data; a restart reverts it, ",
+                    "and fetches 0803 again if it is offline by then."
+                ),
                 r#"<input type="hidden" name="action" value="remove"><input type="hidden" name="shortcode" value="0803"><button"#,
                 "btn btn-danger",
             ),

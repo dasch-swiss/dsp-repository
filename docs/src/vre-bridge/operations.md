@@ -35,13 +35,14 @@ An active bridge's page lists each allowlisted project, in allowlist order:
 |---|---|---|
 | Project | The shortcode | The allowlist |
 | Server | The allowlist entry's server id | The allowlist |
-| State | **Online** (both tokens valid, naming one generation), **Offline**, **Unreadable** (a token that cannot be read, is invalid or names a missing generation), or **Refreshing** while the nightly run or a page refresh refreshes it; beneath it one line when the last refresh failed or was refused ("Last refresh failed: unreachable") | The tokens, read when the page renders; the last refresh's outcome, after a restart from the history |
+| State | **Online** (both tokens valid, naming one generation), **Offline**, **Unreadable** (a token that cannot be read, is invalid or names a missing generation), or **Refreshing** while a refresh that `deposit-server` started refreshes it; beneath it one line when the last refresh failed or was refused ("Last refresh failed: unreachable") | The tokens, read when the page renders; the last refresh's outcome, after a restart from the history |
 | Last updated | When what is online was written, relative ("4 hours ago"), the UTC time on hover; "Never" when nothing is online | The `sync` token's write time, read at start and before each nightly run, or the last refresh |
 | Size | What is online in `sync` and `media` together; "None" when offline, "Not measured" when not yet measured since the start | The sizes the gauges read |
 
 Each row has a **Refresh** button while nothing runs: a forced refresh of that project from the page, which
-answers at once and runs in the background. While a nightly run or a page refresh holds the lock, a line above the
-table says what runs ("Nightly run since 06:00 UTC, now at 0803." or "Refreshing 0803 since 10:42 UTC (Lea
+answers at once and runs in the background. While a nightly run, a refresh at start or a page refresh runs, a line
+above the table says so ("Nightly run since 06:00 UTC, now at 0803.", "Refresh after the bridge's start,
+running since 10:40 UTC, now at 0803." or "Refreshing 0803 since 10:42 UTC (Lea
 Meier).") and that Refresh is available again when it ends, and no row has the button. A refresh that cannot
 start returns to the page with one line above the table: "Refresh of 0868 not started: a nightly run or another
 refresh is running." (the lock is held, also by an operator's refresh in another process, which the page does not
@@ -52,7 +53,13 @@ operator finds the cause in the log.". Below the
 table, one line per shortcode directory in `sync` or `media` that the allowlist no longer names: the nightly run
 withdraws its tokens, then deletes its data. With an empty allowlist nothing is withdrawn, and no line is shown.
 
-The page reads only the tokens, the two locations' listings, their free space, the history and its members' names
+After a [skipped refresh at start](#when-it-runs) a warning stands above the table: "The refresh at the bridge's
+start was skipped, because the last three did not finish. The published data of 0803, 0868 may be out of step with the
+running version. Refresh these projects below, or wait for the nightly run.". It names the allowlisted projects that were
+outdated then and still are, so one whose refresh failed or was refused stays named. It goes away once the tokens of all of
+them match the bridge, whoever refreshed them, an operator's refresh in another process included, or at the next start.
+
+The page reads only the tokens, the shipped inputs of the projects that warning names, the two locations' listings, their free space, the history and its members' names
 from identity, takes no lock and writes nothing; the rest is in memory; after a restart the last outcome comes from the history, and without one it is unknown until the next
 refresh. That memory is the running process's: an [operator's refresh](#the-operators-refresh) runs in another
 process, so after one, Last updated, Size and the last outcome stay as they were until the next nightly run or a
@@ -66,7 +73,7 @@ Below the projects, **Recent activity** lists the history's latest five entries,
 both pages show the [drift banner](#overrides) while an override is in force). Both tables have four columns: when (UTC, to the minute),
 the project, what happened ("Refreshed", "Unchanged", "Refresh failed: unreachable", "Refresh refused: public
 guard", "Refresh running", "Refresh interrupted by a restart", "Removed from the Access Area", "Removal failed:
-store", "Nightly run, 9 min"), and by whom: "Nightly run", "Operator", or the member's name for a refresh started
+store", "Nightly run, 9 min"), and by whom: "Nightly run", "Bridge start", "Operator", or the member's name for a refresh started
 on the page, "A removed account" for an account identity no longer knows, "Name unavailable" when identity cannot
 be asked or does not answer within 2 seconds. Failures, refusals and interruptions are in the danger colour. The History page shows 50 entries a page,
 with "Older entries" while older ones exist, and filters by project: the allowlist's and every other project the
@@ -78,7 +85,7 @@ still shows. Without a history, both pages show one line instead: "History unava
 ## The history
 
 With `EDITOR_DB_DIR` set, the bridge keeps a history in `<EDITOR_DB_DIR>/vre-bridge.sqlite`, its own SQLite file
-beside the editor's databases: one row per refresh (with its trigger: `nightly`, `page` or `operator`), per
+beside the editor's databases: one row per refresh (with its trigger: `nightly`, `start`, `page` or `operator`), per
 withdrawal, per failed removal, per nightly run and per [override](#overrides), with its time, project, server,
 outcome and reason. Rows never carry an address. The rows older than 30 days are deleted at start, an inactive
 bridge's included, and at the start of each nightly run, and the pages never show one, deleted or not; the history
@@ -106,18 +113,62 @@ row is dropped until a restart, logged once (`the history's writer thread has en
   its configuration is invalid`), with a reason naming the variable and never a key. `deposit-server` starts and
   serves regardless.
 - **Active** otherwise: at start it takes the lock if no one holds it, deletes leftover dump directories in the
-  work directory and recovers every allowlisted project (see [Recovery](#recovery)), then schedules the nightly run.
+  work directory and recovers every allowlisted project (see [Recovery](#recovery)), then schedules the nightly run and, beside it, starts the refresh at start.
+
+The **refresh at start** brings the data in line with the running release. It waits for the lock, then refreshes
+each allowlisted project whose Ready token is missing or cannot be read, or names another server, interim format
+version, transformation version or inputs digest than the bridge would write now. So a release that changes one of
+them, a new project on the allowlist and a changed server all reach the data within minutes of the start, plus the
+export's time. A project that matches causes no request to the DSP server, no log line of its own and no history
+row; when all match, the log says `every allowlisted project matches this bridge; nothing to refresh at start`. A
+busy dump slot is retried as in the nightly run. Until a refresh succeeds the old data stays online, also when one
+is refused or fails, and the project is tried again at the next start and in the next nightly run: a refused
+project is exported again at each restart. The refresh at start holds the lock until it ends, and a nightly run
+that is due meanwhile waits for it. It delays neither `deposit-server` nor the schedule.
+
+A refresh that runs out of memory takes `deposit-server` down with it, and the project would be taken up again at the
+next start. The bridge therefore counts, in `<LOCK_FILE>.start`, the refreshes at start in a row that never ended; an
+ordinary restart in the middle of one counts too. After three, the next one is skipped with an error,
+`the refresh at start is skipped`, and a warning on the [status page](#the-page) that names the outdated projects. The
+count begins anew, so the restart after that tries again; the nightly run
+tries the projects once a night all the while. Each start after one cut short begins one project further on, so a
+project that ends the process does not always come before the same others; those refreshed are done and not tried
+again. The nightly run always goes in allowlist order, so there such a project keeps the ones after it from their
+turn. When the line or the warning shows, look at the last lines before each restart: if they name the same project each time, take it
+off the allowlist or make it fit, with a lower `EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES`, which fails it instead of the
+process, or with more memory ([Settings](#settings)). A count that cannot be read or written is logged as a warning,
+and the refresh at start goes on.
 
 The **nightly run** starts at `EDITOR_VRE_BRIDGE_NIGHTLY_AT` in `EDITOR_VRE_BRIDGE_TIME_ZONE`. It waits for the
 lock, skips the night if it already ran (the date is recorded in `<LOCK_FILE>.nightly`, written first), deletes
 leftover dump directories, recovers, withdraws projects no longer on the allowlist, then refreshes each
 allowlisted project. A project whose server's dump slot is busy is retried `EDITOR_VRE_BRIDGE_DUMP_RETRIES` times,
-`EDITOR_VRE_BRIDGE_DUMP_RETRY_SECS` apart, then fails. A missed run is not caught up, and a run cut short by a
-restart is not resumed that night: the [operator's refresh](#the-operators-refresh) is the lever.
+`EDITOR_VRE_BRIDGE_DUMP_RETRY_SECS` apart, then fails. The nightly run
+of a Sunday, by the local date it is scheduled for, is the weekly full export ([below](#the-weekly-full-export)).
+A missed run is not caught up, and a run cut short by a
+restart is not resumed that night, though the refresh at start takes the projects that no longer match: for the
+others the [operator's refresh](#the-operators-refresh) is the lever.
 
 A withdrawal removes the project's Ready tokens in one run and its data in a later one. An empty allowlist
 withdraws nothing, so that a lost setting removes no project: to withdraw the last project, delete its
 `.ready` file in both locations by hand, `sync` first.
+
+### The weekly full export
+
+The change check of the other nights sees changed resources only. On Sundays the nightly run therefore exports every
+allowlisted project, whatever the change check would list, and compares the snapshot and the file manifest with what
+is online before it downloads any mapped file. Equal: the outcome is `unchanged`, no token is replaced, and CPE and
+DaTEI notice nothing. Different, or what is online cannot be read: the project is refreshed as on any night. A project
+whose token is missing or does not match is refreshed without comparing. A project that fails is not exported in full
+again before the next Sunday; an operator's or a page refresh does it at once.
+
+A Sunday's `refused` or `failed` counts on its own. Monday's change check usually lists nothing and ends as
+`unchanged`, so the status page no longer shows the project's failure and no second night confirms it. The History
+page keeps the Sunday's entry, filtered by project if need be.
+
+An `unchanged` Sunday does not move the project's T, so the next nightly run may export a project again whose changes
+do not show in the output, and then writes it. The Sunday run takes one export per project, so it lasts longer and
+uses the servers' dump slots longer than on other nights.
 
 ## Settings
 
@@ -135,18 +186,18 @@ configured in part is ignored, unless the allowlist uses it: then the missing va
 |---|---|---|
 | `EDITOR_VRE_BRIDGE_SYNC_DIR` | unset | `sync` location. Unset together with `MEDIA_DIR`: the bridge is inactive. One without the other is an error. |
 | `EDITOR_VRE_BRIDGE_MEDIA_DIR` | unset | `media` location. |
-| `EDITOR_VRE_BRIDGE_LOCK_FILE` | unset, required | Lock file on a local disk, never inside a location; the nightly-run record is `<LOCK_FILE>.nightly`. |
+| `EDITOR_VRE_BRIDGE_LOCK_FILE` | unset, required | Lock file on a local disk, never inside a location; the nightly-run record is `<LOCK_FILE>.nightly`, the count of refreshes at start cut short `<LOCK_FILE>.start`. |
 | `EDITOR_VRE_BRIDGE_ALLOWLIST` | empty | `SC=server,…`, e.g. `0803=prod`. Shortcodes are four upper-case hexadecimal digits. |
 | `EDITOR_VRE_BRIDGE_SERVERS` | empty | `id=base URL,…`, e.g. `prod=https://api.dasch.swiss`; no trailing `/`. The URL, verbatim, is the token's `aud`. `https` only: `http` is accepted for a loopback host alone (a test server), since the service token would otherwise travel in cleartext. |
 | `EDITOR_VRE_BRIDGE_IIIF_BASES` | empty | `id=IIIF base URL,…`, e.g. `prod=https://iiif.dasch.swiss`, for DaTEI projects' files; `https`, as for `SERVERS`. Required for a server from which an allowlisted project ships `file-mapping.json`; without it the bridge is inactive. |
 | `EDITOR_VRE_BRIDGE_KEY_IDS` | empty | `id=kid,…`: the key id dsp-api knows the deployment's public key by. |
 | `EDITOR_VRE_BRIDGE_SIGNING_KEY_FILES` | empty | `id=<absolute path>,…`: per server, a file holding one Ed25519 private key as PEM PKCS#8 ([Keys](#keys)), read at start and never inside a location; a symlink is followed. The value is not logged: a malformed entry is named by its position, a file that cannot be used by its server and path, never by its content. |
 | `EDITOR_VRE_BRIDGE_SERVICE_NAME` | `dsp-repository` | The token's `iss` and `sub`, and the `name` of the key in dsp-api's trusted keys. One per deployment. |
-| `EDITOR_VRE_BRIDGE_INPUTS_DIR` | `areas/deposit/vre-bridge/inputs` (image: `/app/vre-bridge/inputs`) | Shipped inputs, one directory per shortcode. A project that ships nothing has none: the allowlist alone decides which projects are refreshed. Looked for on every refresh; a directory a later release ships changes the inputs digest, so the next nightly run refreshes the project with it. |
+| `EDITOR_VRE_BRIDGE_INPUTS_DIR` | `areas/deposit/vre-bridge/inputs` (image: `/app/vre-bridge/inputs`) | Shipped inputs, one directory per shortcode. A project that ships nothing has none: the allowlist alone decides which projects are refreshed. Looked for on every refresh; a directory a later release ships changes the inputs digest, so the bridge refreshes the project with it when that release starts. |
 | `EDITOR_VRE_BRIDGE_WORK_DIR` | the OS temporary directory | Parent of the private dump directories (`vre-bridge-dump-*`, mode `0700`); never inside a location, never a symlink. |
 | `EDITOR_VRE_BRIDGE_NIGHTLY_AT` | `02:00` | `HH:MM`, local time of the nightly run. |
 | `EDITOR_VRE_BRIDGE_TIME_ZONE` | `Europe/Zurich` | IANA time zone of `NIGHTLY_AT`. |
-| `EDITOR_VRE_BRIDGE_DUMP_RETRIES` | `3` | Retries of a busy dump slot within a nightly run. |
+| `EDITOR_VRE_BRIDGE_DUMP_RETRIES` | `3` | Retries of a busy dump slot within a nightly run or a refresh at start. |
 | `EDITOR_VRE_BRIDGE_DUMP_RETRY_SECS` | `1200` | Wait before each retry. |
 | `EDITOR_VRE_BRIDGE_REQUEST_TIMEOUT_SECS` | `120` | The project lookup, the change check, the export's trigger, status and delete. |
 | `EDITOR_VRE_BRIDGE_EXPORT_TIMEOUT_SECS` | `3600` | From the export's trigger to its completion. |
@@ -156,6 +207,8 @@ configured in part is ignored, unless the allowlist uses it: then the missing va
 | `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES` | `268435456` (256 MiB) | Largest dump zip downloaded. |
 | `EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES` | `536870912` (512 MiB) | Most the extracted entries of a dump may unpack to. |
 | `EDITOR_VRE_BRIDGE_MAX_FILE_BYTES` | `536870912` (512 MiB) | Largest single file downloaded. |
+| `EDITOR_VRE_BRIDGE_MAX_PROJECT_FILES_BYTES` | `2147483648` (2 GiB) | Most the file downloads of one project may take together. |
+| `EDITOR_VRE_BRIDGE_PROJECT_FILES_TIMEOUT_SECS` | `3600` | All file downloads of one project together. |
 | `EDITOR_VRE_BRIDGE_OVERRIDES` | unset (off) | `on`, in any case, enables the [Overrides page](#overrides). Unset or empty is off; any other value is off too and logs a warning naming the variable at start. On for stage only. |
 
 The time limits and the caps must be greater than 0.
@@ -164,7 +217,7 @@ The time limits and the caps must be greater than 0.
 macOS over 12 projects, its peak is 1.3 to 2.1 times the unpacked size, and only projects under 100 MB go above
 about 1.75 times. On Linux with the glibc allocator it is assumed to be up to about 2 times; this is not measured.
 The lift runs inside `deposit-server`'s process, or inside the operator's refresh, a second process in the same
-container. A lock covers all refreshes, so only one lift runs at a time: the nightly run refreshes its projects one
+container. A lock covers all refreshes, so only one lift runs at a time: the nightly run and the refresh at start refresh their projects one
 after another, and the operator's refresh exits with `75` while the lock is held.
 
 The bridge shares its process with the rest of `deposit-server`, so a lift that runs out of memory gets the whole
@@ -173,11 +226,24 @@ process: the protection is `EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES`. Size it so th
 about 1 GiB for the rest of the host, fits in the memory the host has free at rest. Size
 `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES` for dumps that zip to roughly 4 to 6 percent of their unpacked size, with margin.
 
-The defaults are provisional. To raise the caps, set both variables in the deployment's environment, with room in
-`WORK_DIR` for the zip and its extracted entries at once. A project over a cap fails with reason `dump`; the `refresh ended` line's `dump_bytes` shows how close each
+The defaults are provisional. To raise the caps, set both variables in the deployment's environment. `WORK_DIR`
+needs room for the zip and its extracted entries at once, and for a DaTEI project's downloaded files beside the
+extracted entries. A project whose dump is over a cap fails with reason `dump`; the `refresh ended` line's `dump_bytes` shows how close each
 project is to `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES`, and its `unpacked_bytes` how close it is to
 `EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES` (both on the dashboard below). A dump over the unpacked cap fails before anything is extracted when its
 entries declare their sizes, and its error line names the declared total.
+
+**Limits on a project's files.** A DaTEI project's downloads are capped per file (`MAX_FILE_BYTES`,
+`FILE_TIMEOUT_SECS`) and together (`MAX_PROJECT_FILES_BYTES`, `PROJECT_FILES_TIMEOUT_SECS`). Over a size cap the
+project fails with reason `files-too-large`, over a time limit with reason `timeout`. For a size cap and for the
+time of all downloads together, the error line's `setting` names the variable at fault.
+
+**Free space.** Every refresh, whatever started it, compares the size of the generation it is about to write with
+the free space of `sync` and `media` once everything is downloaded and before it begins the generation, both sizes
+together when the two are one file system. If it does not fit, the project fails with reason `no-space`, "Refresh
+failed: not enough free space" in the history; nothing is written and the old data stays online. The error line
+holds the needed and the free bytes. Replaced generations are deleted about an hour after a refresh, so a later
+refresh may fit. Free space that cannot be read, or not within 5 s, is logged as a warning and the refresh goes on.
 
 ## Layout
 
@@ -211,8 +277,8 @@ set up) has its mapped files resolved after the lift. Each entry names exactly o
 resource, or an `input`, the path of an image map or image table the project ships, relative to its inputs
 directory. Each IRI must be a
 resource the snapshot holds, with one current file value. A text file is downloaded without
-credentials from `<IIIF base>/<SHORTCODE>/<internal name>/file`, within `EDITOR_VRE_BRIDGE_MAX_FILE_BYTES` and
-`EDITOR_VRE_BRIDGE_FILE_TIMEOUT_SECS`, and stored under its internal name; a still image is recorded by its IIIF
+credentials from `<IIIF base>/<SHORTCODE>/<internal name>/file`, within the limits on a project's files
+([Settings](#settings)), and stored under its internal name; a still image is recorded by its IIIF
 URL, `<IIIF base>/<SHORTCODE>/<internal name>`, and not downloaded. An input is not downloaded: the generation
 holds it under its path, which is its stored name. `file-manifest.json` lists each key with its IRI, none for an input,
 and its stored name or IIIF URL, in the mapping's order. The bridge fetches only below the server's configured
@@ -236,7 +302,9 @@ and Server, to add a project or move a listed one to another server. Any fully c
 or not. Each change passes through a confirmation that says what the next nightly run does and what follows a
 restart ("The next nightly run fetches 0854 from rdu-31 and puts it online. A restart drops this override (on stage
 at every merge to main, about twice a day), and the nightly run after it takes 0854 offline and later deletes its
-data.") and is applied on **Confirm**. The page's
+data.") and is applied on **Confirm**. After the restart, a moved project comes from the
+environment's server again, and a removed one is fetched if it is offline by then, both by the refresh at start; an
+added one goes with the next nightly run. The page's
 projects, its **Refresh** buttons and their "not on the allowlist" refusal follow a change at once; the nightly run
 acts on it at its next start, while a nightly run already running keeps the list it began with, and a refresh
 already running finishes. A change the rules refuse (a malformed shortcode, a server not fully configured, a DaTEI project whose
@@ -277,7 +345,8 @@ enough free space") when either is below the project's size there at its last wr
 system, below both sizes together. A project whose size is not known yet (nothing online since the start) is not
 checked, and a location whose free space cannot be read or does not answer within 5 s is not checked either: the
 bridge logs `the free space cannot be read; the page refresh is not checked against it` at warning level and starts
-the refresh. The operator's refresh and the nightly run do not check.
+the refresh. This check only refuses early: every refresh checks the free space again before it writes
+([Settings](#settings)).
 
 ## The operator's refresh
 
@@ -298,10 +367,10 @@ not lose its output (`tmux`, or `docker exec … > file`).
 | `0` | Refreshed, or unchanged. |
 | `2` | Refused: the project's data does not pass the public guard or the format's closed world, or its file mapping does not resolve. Its tokens are unchanged. |
 | `1` | Failed, with the reason in the outcome line; a busy dump slot fails at once. Its tokens are unchanged. |
-| `75` | The lock is held by the nightly run or another refresh. Try again once it has ended. |
+| `75` | The lock is held by the nightly run, the refresh at start or another refresh. Try again once it has ended. |
 | `64` | The bridge is inactive, the project is not on the environment's allowlist (an [override](#overrides) is not seen), or the configuration does not load. |
 
-The nightly run holds the lock from its start to its end, through its retry waits, so `75` can last as long as
+The nightly run and the refresh at start hold the lock from start to end, through their retry waits, so `75` can last as long as
 the run: with the defaults, up to three waits of 20 minutes plus the refreshes themselves, so about an hour or
 more. The operator's refresh exports no metrics; its outcome line is its record, and, with `EDITOR_DB_DIR` set, a
 history row with trigger `operator` and no account. It waits up to 2 seconds for that row to be written before it
@@ -322,8 +391,8 @@ gauges (see [Metrics](#metrics)); before a nightly run, after the projects no lo
 
 ## Logs
 
-One line per ended refresh, `refresh ended`, with `project`, `server`, `vre_bridge.trigger` (`nightly`, `page`,
-`operator`), `outcome` (`unchanged`, `refreshed`, `refused`, `failed`), `reason` (for refused and failed), `duration_secs` and, when refreshed, `dump_bytes`,
+One line per ended refresh, `refresh ended`, with `project`, `server`, `vre_bridge.trigger` (`nightly`, `start`,
+`page`, `operator`), `outcome` (`unchanged`, `refreshed`, `refused`, `failed`), `reason` (for refused and failed), `duration_secs` and, when refreshed, `dump_bytes`,
 `unpacked_bytes`, `snapshot_bytes` and `media_bytes`: at info level, warning for refused, error for failed. A
 withdrawn project logs `project withdrawn: it is no longer allowlisted` at warning level. A refusal by the public guard logs each
 violation (an IRI, a class, a reason; never a value), the first 50, then the total. A refusal by the format's
@@ -340,7 +409,7 @@ Exported with `deposit-server`'s other metrics over OTLP (`OTEL_EXPORTER_OTLP_EN
 
 | Instrument | Kind | Attributes | Meaning |
 |---|---|---|---|
-| `vre_bridge.refresh.outcomes` | counter | `project`, `server`, `outcome`, `trigger` (`nightly`, `page`) | One per ended refresh, one per withdrawn project (`outcome=removed`, `server=(none)`), and one per failed removal (`outcome=failed`, `server=(none)`; `project=(none)` when the locations could not be listed). |
+| `vre_bridge.refresh.outcomes` | counter | `project`, `server`, `outcome`, `trigger` (`nightly`, `start`, `page`) | One per ended refresh, one per withdrawn project (`outcome=removed`, `server=(none)`), and one per failed removal (`outcome=failed`, `server=(none)`; `project=(none)` when the locations could not be listed). |
 | `vre_bridge.active` | gauge | none | `1` when the bridge is active, `0` when it is not configured, its configuration is invalid or it could not be built. |
 | `vre_bridge.project.online` | gauge | `project` | `1` when an allowlisted project has a current generation online, `0` when it has no valid pair of tokens. |
 | `vre_bridge.project.last_check` | gauge, `s` | `project` | When the project was last checked: the end of its last `refreshed` or `unchanged` refresh, in seconds since the epoch. |
@@ -362,7 +431,7 @@ or whose sample has not answered within 5 s (a stalled mount), reports no point 
 `the free space of a location is readable again` at info when it recovers). Locations on one file system report
 the same values, so a per-location alert fires for each of them.
 
-A refresh's duration and sizes are not metrics: each project has about one refresh a night, too few for a
+A refresh's duration and sizes are not metrics: each project has about one refresh a day, too few for a
 histogram's buckets to pay for their series. They are in its `refresh ended` line (`duration_secs`, `dump_bytes`,
 `unpacked_bytes`, `snapshot_bytes`, `media_bytes`), which the dashboard reads from Loki.
 
@@ -382,8 +451,10 @@ an increase. The gauges stop being reported when the process stops. A failed ref
 `refresh ended` at the same level, so an alert on the level counts each failure more than once: alert on the
 counter, or on `message="refresh ended"`, not on the level. Suggested alerts:
 
-- a project `refused` or `failed` two nights running (`trigger=nightly`; a refresh from the page is retried by
-  hand, and the operator's refresh exports no metrics);
+- a project `refused` or `failed` two nights running (`trigger=nightly`; a refresh at start is tried again
+  by the nightly run, one from the page by hand, and the operator's refresh exports no metrics);
+- any `refused` or `failed` outcome with `trigger=nightly` in the night to Sunday: the
+  [weekly full export](#the-weekly-full-export) is not repeated on Monday;
 - any `failed` outcome with `server=(none)`: a project no longer allowlisted could not be removed;
 - any `removed` outcome: a project left the allowlist, perhaps by a typo or by an [override](#overrides);
 - `vre_bridge.active` at `0` in a deployment that configures the bridge;
@@ -437,8 +508,9 @@ and points `SYNC_DATA_DIR` and `MEDIA_DATA_DIR` at it; unset, they point at `/ap
 3. **The deposit host**: the bridge's settings, its memory limit ([Settings](#settings)) and, where it cannot
    reach the DSP server's API and IIIF hosts by their public address, host pins (`deploy_extra_hosts`). A
    `deposit-server` without the bridge ignores them, so they can go out before the release that carries it.
-4. **A first generation**: the [operator's refresh](#the-operators-refresh) of each allowlisted project, each
-   ending with `0`.
+4. **A first generation**: the bridge refreshes every allowlisted project when `deposit-server` starts. Wait until
+   each is **Online** on [the page](#the-page), or logged as `refresh ended` with outcome `refreshed`; one that was
+   refused or failed is repeated with the [operator's refresh](#the-operators-refresh) once its cause is fixed.
 5. **The repository host**: its `VRE_BRIDGE_HOST_DIR` and `ACCESS_DB_HOST_DIR`, with the release of
    `access-server` that reads the bridge's locations. Not before step 4: the setting takes effect on any deploy
    of the host, even of the running release, and with no generation every CPE project answers `503`. The
@@ -464,8 +536,8 @@ whose token changed ([DaTEI operations](../datei/operations.md#updating-a-projec
 3. **The repository host**: unset its `VRE_BRIDGE_HOST_DIR`, or leave it while CPE project folders ship in the
    image: unset, those projects answer `503` instead of `404`.
 4. **Leftovers**, once nothing mounts the folder: the folder itself; `vre-bridge-dump-*` directories in
-   `WORK_DIR` that a killed refresh left, which only an active bridge sweeps; the lock file and
-   `<LOCK_FILE>.nightly`; an export logged as `the export could not be deleted; the next refresh deletes it`,
+   `WORK_DIR` that a killed refresh left, which only an active bridge sweeps; the lock file,
+   `<LOCK_FILE>.nightly` and `<LOCK_FILE>.start`; an export logged as `the export could not be deleted; the next refresh deletes it`,
    which stays on the DSP server and holds its dump slot until deleted there; and the keys, the private one on
    the deposit host and the public one in the DSP server's trusted keys, which it drops at its next restart.
 
@@ -477,16 +549,25 @@ remove the leftovers, `areas/deposit/vre-bridge/`, its settings in ops-deploy an
 ## What to know
 
 - **The change check sees resources only.** A project whose ontology or lists change with no resource change, or
-  whose resources were erased, is not refreshed until a resource changes or a release bumps the format, the
-  transformation or its shipped inputs; an operator's refresh closes the gap at once.
+  whose resources were erased, is refreshed by the next [weekly full export](#the-weekly-full-export), so at most
+  about a week later; an operator's or a page refresh closes the gap at once.
 - **A busy dump slot** means another caller's export on that server: a leftover export of the bridge's own is
   recognised and deleted. Stage dumps from `stage` and `rdu-31`, prod from `prod`, both at 06:00 UTC
   (ops-deploy's `deposit` stack and its host_vars, December 2026), so the two deployments never wait on each
   other. The nightly run's retries cover a short export; a page or operator's refresh fails at once and can be
   started again once the slot is free. A project that fails with reason `busy` every night meets a regular export
-  on its server at that time: move `NIGHTLY_AT`.
+  on its server at that time: move `NIGHTLY_AT`. The refresh at start retries as the nightly run does.
 - **A format bump** (a new interim format version) releases `access-server` first, reading the new version and the
-  old, then `deposit-server`. The other way round, `sync` answers the project as unavailable until it is released.
+  old, then `deposit-server`: the refresh at start writes the new format within minutes of `deposit-server`'s deploy,
+  so `access-server` has to run first. The other way round, `sync` answers the project as unavailable until it is
+  released.
+- **A release that changes the output republishes by day.** When `deposit-server` starts with a new format or
+  transformation version, it refreshes every project one after another, whatever the hour. CPE changes over without a
+  gap; a DaTEI project answers `503` while it is rebuilt (Keller: about 6 minutes).
+- **A rollback republishes too.** An older `deposit-server` finds the newer versions in the tokens as a mismatch and
+  writes its own output again: at its start if that release has the refresh at start, else with its next nightly run.
+  It cannot read a history file that a newer release has migrated: it says "History unavailable." and refreshes
+  without a history until the newer release is back.
 - **CPE's held-back re-activation.** When a refreshed project does not load in CPE, CPE keeps serving what it served,
   logs `CPE's re-activation is held back` and tries once more; beyond that, a restart of `access-server` is the lever
   ([CPE operations](../cpe/operations.md)).

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use chrono::{DateTime, TimeDelta, Utc};
-use shared_stand_in::{Generation, Provenance, ReadyToken};
+use shared_stand_in::{Generation, Provenance, ReadyToken, FILE_MANIFEST, SNAPSHOT_FILE};
 use tempfile::TempDir;
 use tokio::task::JoinError;
 use tokio::time::Instant;
@@ -15,21 +15,19 @@ use vre_bridge_client::{
     private_work_dir, unpack, ClientError, DeleteOutcome, ExportStatus, ExportTrigger, FileError, DUMP_DIR_PREFIX,
 };
 use vre_bridge_core::{
-    decide, inputs_digest, manifest_bytes, plan_files, shipped_names, AllowlistEntry, Decision, Download,
-    FailureReason, FileMapping, FileValue, Outcome, RefusalReason, Running, ServerId, Settings, FILE_MANIFEST,
-    FILE_MAPPING,
+    decide, inputs_digest, manifest_bytes, plan_files, shipped_names, AllowlistEntry, Decision, Demand, Download,
+    FailureReason, FileMapping, FileValue, Outcome, RefusalReason, Running, ServerId, Settings, FILE_MAPPING,
 };
 use vre_bridge_lift::{LiftError, Lifted, SelectedFiles, Snapshot, Violation};
 use vre_bridge_store::history::{EventKey, Trigger};
-use vre_bridge_store::{new_generation_name, Lock, StoreError, Subtree, Subtrees, TokenState};
+use vre_bridge_store::{
+    bytes_below, free_space, new_generation_name, Lock, OnlineSizes, Space, StoreError, Subtree, Subtrees, TokenState,
+    RIGHTS_RECORD,
+};
 
-use crate::withhold::withheld;
+use crate::space::{lacks_space, SAMPLE_TIMEOUT};
+use crate::withhold::spawn_blocking;
 use crate::{Clock, RefreshReport, RefreshSizes, Report, Vre};
-
-/// The interim snapshot's name in a `sync` generation. `sync-store` reads the same name, its own
-/// `SNAPSHOT_FILE` in `areas/access/sync/store/src/lib.rs`; `shared-stand-in` holds no constant
-/// for it, so the two change together.
-pub const SNAPSHOT_FILE: &str = "snapshot.nq";
 
 /// How far ahead of the bridge's clock a forced refresh's change check asks: a cutoff in the
 /// future lists no resource and yields only `asOf`, since the endpoint has no paging.
@@ -97,6 +95,7 @@ struct Start {
 }
 
 type LiftFn = fn(&Path) -> Result<Lifted, LiftError>;
+type FreeSpaceFn = Arc<dyn Fn(&Path) -> vre_bridge_store::Result<Space> + Send + Sync>;
 
 /// Refreshes one project at a time; its callers hold the [`Lock`].
 pub struct Refresher {
@@ -107,6 +106,7 @@ pub struct Refresher {
     clock: Arc<dyn Clock>,
     /// `vre_bridge_lift::lift`; a test puts a panicking one here.
     lift: LiftFn,
+    free_space: FreeSpaceFn,
 }
 
 impl Refresher {
@@ -125,6 +125,7 @@ impl Refresher {
             settings,
             clock,
             lift: vre_bridge_lift::lift,
+            free_space: Arc::new(free_space),
         }
     }
 
@@ -134,11 +135,20 @@ impl Refresher {
         self
     }
 
-    /// Refreshes `entry`'s project from its server; `operator` forces it. `trigger` is what the
-    /// report records as having started it, given by the caller, never derived from `operator`;
-    /// `event_key` is the history row the caller opened for it, which the report closes. A
-    /// refused or failed refresh leaves the project's tokens as they were, and every outcome is
-    /// reported.
+    #[cfg(test)]
+    pub(crate) fn with_free_space(
+        mut self,
+        free_space: impl Fn(&Path) -> vre_bridge_store::Result<Space> + Send + Sync + 'static,
+    ) -> Self {
+        self.free_space = Arc::new(free_space);
+        self
+    }
+
+    /// Refreshes `entry`'s project from its server; `demand` says what happens when its tokens
+    /// match. `trigger` is what the report records as having started it, given by the caller, never
+    /// derived from `demand`; `event_key` is the history row the caller opened for it, which the
+    /// report closes. A refused or failed refresh leaves the project's tokens as they were, and
+    /// every outcome is reported.
     ///
     /// The future must run to its end, never be dropped early: a blocking step, the generation's
     /// writing included, cannot be stopped, and would go on after the caller released the lock.
@@ -154,12 +164,12 @@ impl Refresher {
         &self,
         _held: &Lock,
         entry: &AllowlistEntry,
-        operator: bool,
+        demand: Demand,
         trigger: Trigger,
         event_key: Option<EventKey>,
     ) -> Result<Outcome, Busy> {
         let started = Instant::now();
-        let done = match self.run(entry, operator).await {
+        let done = match self.run(entry, demand).await {
             Ok(done) => done,
             Err(Stop::Busy) => {
                 info!("another caller's export holds the dump slot");
@@ -180,8 +190,34 @@ impl Refresher {
         Ok(done.outcome)
     }
 
-    async fn run(&self, entry: &AllowlistEntry, operator: bool) -> Result<Done, Stop> {
-        let start = self.start(entry, operator).await?;
+    #[tracing::instrument(skip_all, fields(project = %entry.shortcode, server = %entry.server))]
+    pub(crate) async fn is_outdated(&self, _held: &Lock, entry: &AllowlistEntry) -> bool {
+        match self.start(entry, Demand::IfChanged).await {
+            Ok(start) => matches!(start.decision, Decision::Forced(_)),
+            Err(_) => true,
+        }
+    }
+
+    pub(crate) async fn published_matches(&self, entry: &AllowlistEntry) -> bool {
+        let (subtrees, inputs, entry) = (self.subtrees.clone(), self.settings.inputs_dir.clone(), entry.clone());
+        let matches = spawn_blocking(move || {
+            let Ok(digest) = shipped_digest(&inputs, &inputs.join(&entry.shortcode)) else {
+                return false;
+            };
+            let (sync, media) = subtrees.read_tokens(&entry.shortcode);
+            let (sync, media) = (valid(sync), valid(media));
+            let running = Running::new(digest);
+            let decision = decide(sync.as_ref(), media.as_ref(), &entry, &running, Demand::IfChanged);
+            !matches!(decision, Decision::Forced(_))
+        });
+        matches.await.unwrap_or_else(|join| {
+            error!(panicked = join.is_panic(), "comparing the project's tokens did not finish");
+            false
+        })
+    }
+
+    async fn run(&self, entry: &AllowlistEntry, demand: Demand) -> Result<Done, Stop> {
+        let start = self.start(entry, demand).await?;
         let server = &entry.server;
         let iri = self
             .vre
@@ -195,6 +231,10 @@ impl Refresher {
                 self.clock.now() + FORCED_CUTOFF_AHEAD
             }
             Decision::CheckChanges { cutoff } => cutoff,
+            Decision::CompareOutput => {
+                info!("the project is exported to compare it with what is online");
+                self.clock.now() + FORCED_CUTOFF_AHEAD
+            }
         };
         let changes = self
             .vre
@@ -224,9 +264,8 @@ impl Refresher {
     }
 
     /// Recovers the project, reads its tokens and digests its shipped inputs. A project without
-    /// its inputs directory ships none; it is looked for on every refresh, and a directory a later
-    /// release ships changes the digest, so the project is refreshed with it without a restart.
-    async fn start(&self, entry: &AllowlistEntry, operator: bool) -> Result<Start, Stop> {
+    /// its inputs directory ships none; it is looked for on every refresh.
+    async fn start(&self, entry: &AllowlistEntry, demand: Demand) -> Result<Start, Stop> {
         let (sync, media) = self
             .blocking("recovering the project", FailureReason::Store, {
                 let subtrees = self.subtrees.clone();
@@ -244,20 +283,13 @@ impl Refresher {
         let dir = inputs.join(&entry.shortcode);
         let digest = self
             .blocking("digesting the shipped inputs", FailureReason::Inputs, move || {
-                // A wrong inputs directory fails the project rather than refreshing it without
-                // inputs.
-                if !inputs.is_dir() {
-                    return Err(format!("the inputs directory {} is not a directory", inputs.display()));
-                }
-                // A missing `dir` is the empty sequence; a symlink, or anything but a directory,
-                // fails in the digest.
-                inputs_digest(&dir).map_err(|e| e.to_string())
+                shipped_digest(&inputs, &dir)
             })
             .await?;
 
         let (sync, media) = (valid(sync), valid(media));
         let running = Running::new(digest);
-        let decision = decide(sync.as_ref(), media.as_ref(), entry, &running, operator);
+        let decision = decide(sync.as_ref(), media.as_ref(), entry, &running, demand);
         let previous = sync.map(|token| token.provenance.generation);
         Ok(Start { running, decision, previous })
     }
@@ -290,7 +322,26 @@ impl Refresher {
             })
             .await?;
         let (snapshot, selected) = self.lift(dump_dir).await?;
-        let files = self.files(entry, &selected, work).await?;
+        let mapped = self.mapped(entry, &selected).await?;
+        let (snapshot, mapped) = match (&start.decision, &start.previous) {
+            (Decision::CompareOutput, Some(online)) => {
+                let compared = self.compare(entry, online.clone(), snapshot, mapped).await?;
+                if compared.same {
+                    info!("the export's output is what is online; nothing is replaced");
+                    return Ok(Done { outcome: Outcome::Unchanged, sizes: None });
+                }
+                (compared.snapshot, compared.mapped)
+            }
+            _ => (snapshot, mapped),
+        };
+        let files = match mapped {
+            Some(Mapped { manifest, planned }) => {
+                let (downloads, downloaded_bytes) = self.download_all(server, planned, work).await?;
+                Some(Files { manifest, downloads, downloaded_bytes })
+            }
+            None => None,
+        };
+        self.check_space(entry, &snapshot, files.as_ref()).await?;
 
         let token = Token {
             as_of: t.format("%Y-%m-%dT%H:%M:%S%.fZ").to_string(),
@@ -323,14 +374,8 @@ impl Refresher {
     }
 
     /// Resolves the project's file mapping, if it ships one, against the file values the lift
-    /// selected, and downloads its text files anonymously into `work`, all before the generation
-    /// is begun.
-    async fn files(
-        &self,
-        entry: &AllowlistEntry,
-        selected: &SelectedFiles,
-        work: &Arc<TempDir>,
-    ) -> Result<Option<Files>, Stop> {
+    /// selected.
+    async fn mapped(&self, entry: &AllowlistEntry, selected: &SelectedFiles) -> Result<Option<Mapped>, Stop> {
         let inputs = self.settings.inputs_dir.join(&entry.shortcode);
         let Some((mapping, shipped)) = self
             .blocking("reading the file mapping", FailureReason::Inputs, move || read_mapping(&inputs))
@@ -363,8 +408,74 @@ impl Refresher {
             error!("the file manifest cannot be serialized");
             Outcome::Failed(FailureReason::Internal)
         })?;
-        let downloads = self.download_all(&entry.server, plan.downloads, work).await?;
-        Ok(Some(Files { manifest, downloads }))
+        Ok(Some(Mapped { manifest, planned: plan.downloads }))
+    }
+
+    async fn compare(
+        &self,
+        entry: &AllowlistEntry,
+        online: Generation,
+        snapshot: Snapshot,
+        mapped: Option<Mapped>,
+    ) -> Result<Compared, Stop> {
+        let subtrees = self.subtrees.clone();
+        let shortcode = entry.shortcode.clone();
+        self.blocking("comparing with what is online", FailureReason::Store, move || {
+            let manifest = mapped.as_ref().map(|mapped| mapped.manifest.as_slice());
+            let same = subtrees.holds_output(&shortcode, &online, &mut snapshot.reader(), manifest);
+            Ok::<_, StoreError>(Compared { same, snapshot, mapped })
+        })
+        .await
+    }
+
+    async fn check_space(
+        &self,
+        entry: &AllowlistEntry,
+        snapshot: &Snapshot,
+        files: Option<&Files>,
+    ) -> Result<(), Stop> {
+        let inputs = self.settings.inputs_dir.join(&entry.shortcode);
+        let shipped = self
+            .blocking("measuring the shipped inputs", FailureReason::Inputs, move || {
+                if inputs.is_dir() {
+                    bytes_below(&inputs)
+                } else {
+                    Ok(0)
+                }
+            })
+            .await?;
+        let mapped = files.map_or(0, |files| files.downloaded_bytes + files.manifest.len() as u64);
+        let needed = OnlineSizes {
+            sync: snapshot.size(),
+            media: shipped + mapped + RIGHTS_RECORD.len() as u64,
+        };
+        let sample = {
+            let free_space = Arc::clone(&self.free_space);
+            let roots = [self.settings.sync_dir.clone(), self.settings.media_dir.clone()];
+            spawn_blocking(move || roots.map(|root| free_space(&root)))
+        };
+        let [sync, media] = match tokio::time::timeout(SAMPLE_TIMEOUT, sample).await {
+            Ok(Ok(sampled)) => sampled.map(|space| {
+                space
+                    .inspect_err(|e| warn!(error = %e, "the free space cannot be read; the refresh goes on unchecked"))
+                    .ok()
+            }),
+            Ok(Err(_)) | Err(_) => {
+                warn!("the free space was not read in time; the refresh goes on unchecked");
+                [None, None]
+            }
+        };
+        if lacks_space(sync, media, needed) {
+            error!(
+                sync_bytes = needed.sync,
+                media_bytes = needed.media,
+                sync_free_bytes = sync.map(|space| space.free),
+                media_free_bytes = media.map(|space| space.free),
+                "the new generation is larger than the free space; nothing is written"
+            );
+            return Err(Outcome::Failed(FailureReason::NoSpace).into());
+        }
+        Ok(())
     }
 
     /// Downloads each text file anonymously into the private work directory, under its position.
@@ -373,30 +484,60 @@ impl Refresher {
         server: &ServerId,
         planned: Vec<Download>,
         work: &TempDir,
-    ) -> Result<Vec<(String, PathBuf)>, Stop> {
+    ) -> Result<(Vec<(String, PathBuf)>, u64), Stop> {
         let dir = work.path().join(DOWNLOADS_DIR);
         self.blocking("creating the download directory", FailureReason::Internal, {
             let dir = dir.clone();
             move || std::fs::create_dir(&dir)
         })
         .await?;
+        let limit = self.settings.project_files_timeout;
+        tokio::time::timeout(limit, self.download_each(server, planned, &dir))
+            .await
+            .unwrap_or_else(|_| {
+                error!(
+                    setting = Settings::PROJECT_FILES_TIMEOUT_VAR,
+                    limit_secs = limit.as_secs_f64(),
+                    "the project's file downloads did not end in time"
+                );
+                Err(Outcome::Failed(FailureReason::Timeout).into())
+            })
+    }
+
+    async fn download_each(
+        &self,
+        server: &ServerId,
+        planned: Vec<Download>,
+        dir: &Path,
+    ) -> Result<(Vec<(String, PathBuf)>, u64), Stop> {
+        let (per_file, per_project) = (self.settings.max_file_bytes, self.settings.max_project_files_bytes);
         let mut downloads = Vec::with_capacity(planned.len());
+        let mut total = 0;
         for (index, download) in planned.into_iter().enumerate() {
             let into = dir.join(index.to_string());
-            match self
-                .vre
-                .download_file(server, &download.url, &into, self.settings.max_file_bytes)
-                .await
-            {
-                Ok(_) => downloads.push((download.stored, into)),
+            let left = per_project.saturating_sub(total);
+            match self.vre.download_file(server, &download.url, &into, per_file.min(left)).await {
+                Ok(size) => {
+                    total += size;
+                    downloads.push((download.stored, into));
+                }
                 Err(FileError::Refused(status)) => {
                     warn!(status, "an anonymous file download was refused: the file is not public");
                     return Err(Outcome::Refused(RefusalReason::Unauthorized).into());
                 }
+                Err(FileError::Failed(ClientError::TooLarge { .. })) => {
+                    let (setting, limit_bytes) = if left < per_file {
+                        (Settings::MAX_PROJECT_FILES_BYTES_VAR, per_project)
+                    } else {
+                        (Settings::MAX_FILE_BYTES_VAR, per_file)
+                    };
+                    error!(setting, limit_bytes, "the project's files are over a size cap");
+                    return Err(Outcome::Failed(FailureReason::FilesTooLarge).into());
+                }
                 Err(FileError::Failed(e)) => return Err(client_failure("a file download", &e)),
             }
         }
-        Ok(downloads)
+        Ok((downloads, total))
     }
 
     /// Triggers the export. The bridge's own leftover export in the slot is waited for, deleted
@@ -583,11 +724,23 @@ struct Token {
     previous: Option<Generation>,
 }
 
+struct Mapped {
+    manifest: Vec<u8>,
+    planned: Vec<Download>,
+}
+
+struct Compared {
+    same: bool,
+    snapshot: Snapshot,
+    mapped: Option<Mapped>,
+}
+
 /// A project's mapped files, ready to be written: the manifest's bytes, and each downloaded text
 /// file's stored name and path in the private work directory.
 struct Files {
     manifest: Vec<u8>,
     downloads: Vec<(String, PathBuf)>,
+    downloaded_bytes: u64,
 }
 
 /// The project's file mapping and the names of its shipped inputs; `None` when it ships no
@@ -678,6 +831,16 @@ async fn remove_work_dir(work: Arc<TempDir>) {
     }
 }
 
+fn shipped_digest(inputs: &Path, dir: &Path) -> Result<String, String> {
+    // A wrong inputs directory fails the project rather than refreshing it without inputs.
+    if !inputs.is_dir() {
+        return Err(format!("the inputs directory {} is not a directory", inputs.display()));
+    }
+    // A missing `dir` is the empty sequence; a symlink, or anything but a directory, fails in the
+    // digest.
+    inputs_digest(dir).map_err(|e| e.to_string())
+}
+
 fn valid(state: TokenState) -> Option<ReadyToken> {
     match state {
         TokenState::Valid(token) => Some(token),
@@ -743,11 +906,4 @@ fn is_transient(e: &ClientError) -> bool {
         ClientError::Status { status, .. } => *status >= 500 || *status == 429,
         _ => false,
     }
-}
-
-/// `tokio::task::spawn_blocking` inside the caller's span, so what the store logs there names the
-/// project and server, with its panics' payloads withheld.
-pub(crate) fn spawn_blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> tokio::task::JoinHandle<T> {
-    let span = tracing::Span::current();
-    tokio::task::spawn_blocking(move || withheld(|| span.in_scope(f)))
 }

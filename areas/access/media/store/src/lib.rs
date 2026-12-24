@@ -29,7 +29,7 @@ use std::{fs, io};
 
 use cpe_ports::{DepositedFiles, FilesError, Provenance};
 use shared_names::{is_file_name, is_shortcode};
-use shared_stand_in::{generation_dir, read_token, ReadyToken, TokenError, TOKEN_FILE};
+use shared_stand_in::{entry_kind, generation_dir, read_token, EntryKind, ReadyToken, TokenError, TOKEN_FILE};
 
 mod datei;
 
@@ -118,25 +118,12 @@ fn port_provenance(provenance: shared_stand_in::Provenance) -> Provenance {
     }
 }
 
-/// What a path below `<root>` is, read without following a symlink.
-#[derive(PartialEq)]
-enum Entry {
-    Directory,
-    File,
-    /// Nothing, a symlink, or neither a directory nor a regular file.
-    Neither,
-}
-
-/// The entry at `path`. An error other than absence is an error, so a directory the adapter may
-/// not search is never taken for one that does not exist.
-fn entry(path: &Path) -> io::Result<Entry> {
-    match fs::symlink_metadata(path) {
-        Ok(metadata) if metadata.is_dir() => Ok(Entry::Directory),
-        Ok(metadata) if metadata.is_file() => Ok(Entry::File),
-        Ok(_) => Ok(Entry::Neither),
-        Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
-            Ok(Entry::Neither)
-        }
+/// The entry at `path`, `None` when nothing is there. Any other error is an error, so a directory
+/// the adapter may not search is never taken for one that does not exist.
+fn entry(path: &Path) -> io::Result<Option<EntryKind>> {
+    match entry_kind(path) {
+        Ok(kind) => Ok(Some(kind)),
+        Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => Ok(None),
         Err(error) => Err(error),
     }
 }
@@ -145,7 +132,7 @@ fn entry(path: &Path) -> io::Result<Entry> {
 /// naming it.
 fn check_generation(generation: &Path) -> Result<(), io::Error> {
     match entry(generation) {
-        Ok(Entry::Directory) => Ok(()),
+        Ok(Some(EntryKind::Directory)) => Ok(()),
         Ok(_) => Err(with_path(
             generation,
             io::Error::other("the generation the Ready token names is not a directory"),
@@ -174,16 +161,18 @@ fn read_below(generation: &Path, name: &str) -> Read {
     for segment in segments {
         path.push(segment);
         match entry(&path) {
-            Ok(Entry::Directory) => {}
+            Ok(Some(EntryKind::Directory)) => {}
             Ok(_) => return Read::Absent,
             Err(error) => return Read::Failed(with_path(&path, error)),
         }
     }
     path.push(file);
     match entry(&path) {
-        Ok(Entry::File) => fs::read(&path).map_or_else(|error| Read::Failed(with_path(&path, error)), Read::Bytes),
-        Ok(Entry::Directory) => Read::Failed(with_path(&path, io::ErrorKind::IsADirectory.into())),
-        Ok(Entry::Neither) => Read::Absent,
+        Ok(Some(EntryKind::File)) => {
+            fs::read(&path).map_or_else(|error| Read::Failed(with_path(&path, error)), Read::Bytes)
+        }
+        Ok(Some(EntryKind::Directory)) => Read::Failed(with_path(&path, io::ErrorKind::IsADirectory.into())),
+        Ok(Some(EntryKind::Other) | None) => Read::Absent,
         Err(error) => Read::Failed(with_path(&path, error)),
     }
 }

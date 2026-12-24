@@ -1,8 +1,8 @@
 //! The VRE bridge's entry crate (`areas/deposit/ADR-0005`, role `server`): [`VreBridge`], which
-//! `deposit-server` builds from its configuration and starts; the start-time recovery, the
-//! nightly run's schedule, the nightly run and the operator's refresh; and one refresh of an
-//! allowlisted project, from the change check to both subtrees' Ready tokens; and the bridge's
-//! pages ([`VreBridge::router`]), over `vre-bridge-web`'s views and `vre-bridge-ports`.
+//! `deposit-server` builds from its configuration and starts; the recovery and the
+//! refresh at start, the nightly run and its schedule, and the operator's refresh; and one refresh
+//! of an allowlisted project, from the change check to both subtrees' Ready tokens; and the
+//! bridge's pages ([`VreBridge::router`]), over `vre-bridge-web`'s views and `vre-bridge-ports`.
 //!
 //! Every `vre-bridge-store` call, the unpacking, the lift, the shipped-input digest and the
 //! removal of the private work directory block, so they run in `spawn_blocking` with owned
@@ -13,7 +13,14 @@
 
 #![cfg_attr(
     not(test),
-    deny(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::unreachable)
+    deny(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::disallowed_methods,
+        clippy::disallowed_types
+    )
 )]
 
 mod activity;
@@ -29,13 +36,14 @@ mod report;
 mod schedule;
 mod shown_history;
 mod space;
+mod start_refresh;
 mod vre;
 mod web;
 mod withhold;
 
 pub use bridge::{Inactive, VreBridge, EXIT_LOCKED, EXIT_UNUSABLE};
 pub use clock::{Clock, SystemClock};
-pub use refresh::{sweep_dump_dirs, Busy, Refresher, SNAPSHOT_FILE};
+pub use refresh::{sweep_dump_dirs, Busy, Refresher};
 pub use report::{LogReport, RefreshReport, RefreshSizes, Report, METER_SCOPE};
 pub use vre::Vre;
 /// The settings as `deposit-server`'s loader reads them; `vre-bridge-core` is visible to this
@@ -67,6 +75,8 @@ mod refresh_tests;
 mod report_tests;
 #[cfg(test)]
 mod schedule_tests;
+#[cfg(test)]
+mod start_refresh_tests;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]

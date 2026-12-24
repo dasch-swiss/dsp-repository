@@ -55,8 +55,9 @@ thereby DAO-decided: §15 marks each term as DAO or names its §12 deviation.
   `<urn:dsp:project:0803>`. A quad in the default graph or in any other graph is invalid.
 - **No blank nodes**, as subject or object. A blank node anywhere in the dump's data graph is a violation
   (`blank-node`).
-- **Literals are verbatim**, with two exceptions. A text value's `rdf:value` and `dao:valueHasXml` drop every
-  U+001E (§4.1); labels (`rdfs:label`, `skos:prefLabel`) keep it. And every `xsd:integer`, `xsd:decimal` and
+- **Literals are verbatim**, with three exceptions. A text value's `rdf:value` and `dao:valueHasXml` drop every
+  U+001E (§4.1); labels (`rdfs:label`, `skos:prefLabel`) keep it. `dao:valueHasXml` loses its links to left-out items (§11).
+  And every `xsd:integer`, `xsd:decimal` and
   `xsd:boolean` literal, be it a value, an order, a JDN, a seqnum, a dimension or a list position, is written in its XSD 1.1 canonical
   lexical form, whatever form the dump writes: `"1.50"` becomes `"1.5"`, `"2.0"` becomes `"2"`, `"+5"` and `"05"`
   become `"5"`, and a boolean `"1"` or `"0"` becomes `"true"` or `"false"`. Language tags are lowercase;
@@ -88,9 +89,9 @@ only.
 
 ## §2 Resources
 
-A resource is every live subject of the dump's data graph whose one `rdf:type` is a class of a project ontology,
-or `kb:Region` or `kb:LinkObj`. A subject typed with a class that is neither one of these nor a knora-base class
-§11 lists is a violation (`unknown-class`).
+A resource is every live subject of the dump's data graph whose one `rdf:type` is a class of a project ontology, or
+`kb:Region` or `kb:LinkObj`. "Live" is defined in §11. A subject typed with a class that is neither one of these
+nor a knora-base class §11 lists is a violation (`unknown-class`).
 
 - The subject is the resource's IRI as the dump records it, `http://rdfh.ch/<shortcode>/<id>`.
 - `<resource> rdf:type dao:Resource` (d.9, d.15).
@@ -179,15 +180,16 @@ language-tagged literal with that tag, lowercased (`"x"@DE` in a dump is written
 control character is kept (and escaped, §1).
 
 **Markup** (§12, D12). A value whose dump records `kb:valueHasXml` also carries exactly one `dao:valueHasXml`: a
-plain string, that literal with every U+001E removed (d.51) and otherwise verbatim. It is the XML DSP-API renders
+plain string, that literal with every U+001E removed (d.51), without its links to left-out items (§11), and
+otherwise verbatim. It is the XML DSP-API renders
 from the value's standoff, prolog included (for example
 `"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<text><p>…</p></text>"`). `rdf:value` stays the plain text, so a
 reader that does not render markup reads the value as before. The standoff itself is never read: a selected
 (§11) value with `kb:valueHasStandoff` or `kb:valueHasMapping` but no `kb:valueHasXml` is a violation
 (`missing-text-xml`), and so is a `kb:valueHasXml` that is repeated (`repeated-source-literal`) or not a plain
-string (`invalid-literal`). The producer checks nothing inside the XML: it is not sanitised and not checked to be
-well-formed, and a link in it may name a resource that is not in the file. A reader that renders it treats it as
-untrusted input.
+string (`invalid-literal`). The producer reads the XML only to remove links to left-out items: it is not
+sanitised, and XML that is not well-formed is carried as it is (§11). A link
+in it may name a resource that is not in the file, such as a deleted one or one of another project. A reader that renders it treats it as untrusted input.
 DSP-API writes `kb:valueHasXml` when it creates or updates a formatted text value; values written before it did
 so get it from its backfill (`POST /admin/maintenance/backfill-value-has-xml`), which an operator runs before the
 project can be lifted.
@@ -217,7 +219,8 @@ says nothing about the markup, so the value is read as one without a type.
 ### §4.5 URI
 
 `"<lexical>"^^xsd:anyURI`, the lexical exactly as the dump writes it. The dump must type it `xsd:anyURI`; any
-other datatype is a violation (`invalid-literal`).
+other datatype is a violation (`invalid-literal`). A URI value that is a left-out item's IRI or ARK is dropped, as a
+link to it is (§11).
 
 ### §4.6 Dates
 
@@ -292,7 +295,7 @@ A link is a direct resource-to-resource triple:
   `rdf:subject`, `rdf:predicate` and `rdf:object` (`invalid-link-value`). A live LinkValue whose subject and
   predicate are sound but whose object is not stands in for `missing-link-value` on the direct triples under
   that subject and predicate, so one mistake is reported once.
-  A direct triple whose only LinkValues are deleted or superseded is dropped and counted. A deleted LinkValue
+  A direct triple whose only LinkValues are deleted, superseded or left out is dropped and counted. A deleted LinkValue
   beside a live one for the same triple (a link deleted and re-created) does not drop it.
 - A link whose target is not a live resource of the dump is dropped and counted (§11).
 
@@ -340,7 +343,8 @@ each is read.
   one resource are a violation (`repeated-seqnum`). A seqnum whose object is not a `kb:IntValue` of the dump is a
   violation (`invalid-seqnum`).
 - Neither also appears as a link or as a value node. A membership to a parent that is not a live resource is
-  dropped (§11); the child keeps its `dao:seqnum`.
+  dropped (§11); the child keeps its `dao:seqnum`. A child that loses its last parent to a left-out item is left out
+  too (§11). A left-out seqnum value gives no `dao:seqnum`.
 
 ## §8 Representations
 
@@ -374,10 +378,11 @@ each is read.
   string) per `kb:hasAuthorship` of the file value, and at most one `dao:copyrightHolder` (a plain string, from
   `kb:hasCopyrightHolder`). No order among the authors is promised: N-Quads carry none. An author or copyright
   holder that is not a plain string (`invalid-literal`), and a second `kb:hasCopyrightHolder`
-  (`repeated-source-literal`), are violations. A file value's `kb:hasLicense` is accepted and not carried (§11).
+  (`repeated-source-literal`), are violations. A file value's
+  `kb:hasLicense` is accepted and not carried (§11).
 - Archive, text and external still-image file values (`kb:ArchiveFileValue`, `kb:TextFileValue`,
   `kb:StillImageExternalFileValue`) are omitted and counted (§12, D1).
-- A deleted or superseded file value gives no representation.
+- A deleted, superseded or left-out file value gives no representation.
 - **Access rights** (§12, D15, D16): exactly one `dao:accessRights`, `"restricted-view"` when the file value
   grants the anonymous user restricted view only, which the public guard passes on a `kb:StillImageFileValue`
   alone (§11), and `"public"` otherwise; and exactly one `dao:dataClassification "unclassified"`. Both are plain
@@ -389,9 +394,10 @@ each is read.
 The file carries every live `kb:ListNode` of the project's data graph (§12, D8), whether or not a value uses it.
 
 - `<node> rdf:type skos:Concept` (d.70). The node IRI is the dump's.
-- Zero or more `skos:prefLabel`, one per `rdfs:label` in the dump, verbatim: language-tagged when the dump tags
-  it (tag lowercased), plain otherwise. At most one label per language tag, counting "untagged" as one tag
-  (SKOS S14). A label that is neither a plain nor a language-tagged string is a violation (`invalid-list-label`).
+- Zero or more `skos:prefLabel`, one per `rdfs:label` in the dump, verbatim:
+  language-tagged when the dump tags it (tag lowercased), plain otherwise. At most one label per language
+  tag, counting "untagged" as one tag (SKOS S14). A label that is neither a plain nor a language-tagged string is a
+  violation (`invalid-list-label`).
 - A **root** is a node with `kb:isRootNode true`. It has no `skos:broader` and no position.
 - A **non-root's parent** is the subject of the one `kb:hasSubListNode` triple naming it. A non-root carries
   exactly one `<node> skos:broader <parent>` and, when the dump records `kb:listNodePosition`, one
@@ -417,13 +423,14 @@ ontology graphs, is an annotation (d.71). It is additionally `rdf:type oa:Annota
 - exactly one `oa:motivatedBy`:
   - `oa:linking` for a LinkObj (or a sub-class);
   - for a Region (or a sub-class): `oa:commenting` when it has a live value under an `rdfs:subPropertyOf*` of
-    `kb:hasComment`, else `oa:highlighting`. "Live" is §11's: neither deleted nor superseded;
+    `kb:hasComment`, else `oa:highlighting`. "Live" is §11's;
   - a class that reaches both `kb:Region` and `kb:LinkObj` has no one motivation, so a resource of it is a
     violation (`ambiguous-annotation-class`);
 - one `oa:hasTarget <target>` per distinct target of the emitted links (§6) of the annotation: for a Region, the
   links under an `rdfs:subPropertyOf*` of `kb:isRegionOf`; for a LinkObj, those under an `rdfs:subPropertyOf*` of
   `kb:hasLinkTo`. `kb:hasStandoffLinkTo` is never a target. At least one target is required (the Web Annotation
-  Data Model requires one), so an annotation with none is a violation (`missing-annotation-target`).
+  Data Model requires one), so an annotation with none is a violation (`missing-annotation-target`), unless it lost
+  one to a left-out item: then it is left out too (§11).
 
 No selector and no body are carried (d.71 minimal, §12 D11): the geometry stays a value (§4.9). A LinkObj's link
 destinations sit in `oa:hasTarget`, not in a body, which is not the Web Annotation `linking` pattern (§12, D11).
@@ -436,15 +443,16 @@ sub-class `kb:Region` or `kb:LinkObj`.
 
 ## §11 Filtering and omissions
 
-The file carries current state only. No tombstone or marker of a dropped item remains.
+The file carries current, public state only. No tombstone or marker of a dropped item remains. An item is **live**
+when it is not deleted, not superseded and not left out by the public guard (below).
 
 - A resource or value with `kb:isDeleted true` is dropped. A dropped resource takes its values, links and
   representation with it.
 - Every object of `kb:previousValue` (a superseded version) is dropped, whether or not it is still attached to
   its resource. A version chain whose current head is deleted drops the whole value.
 - A deleted LinkValue drops its direct link, unless another live LinkValue for the same triple exists (§6).
-- Links, memberships and targets whose object is not a live resource of the dump (deleted, or an IRI outside
-  it) are dropped and counted.
+- Links, memberships and targets whose object is not a live resource of the dump (deleted, left out, or an IRI
+  outside it) are dropped and counted.
 - A deleted list node is dropped with its subtree (§9).
 - **Never carried:** users, permissions, `kb:attachedToProject`, creation and modification dates, standoff nodes
   and mappings, `kb:hasStandoffLinkTo`, `kb:hasTextValueType`, `kb:valueHasComment`, `kb:listNodeName`, list
@@ -452,22 +460,59 @@ The file carries current state only. No tombstone or marker of a dropped item re
 - The dump's admin and permission graphs are never read. The ontology graphs are read only for the closures of
   §6; nothing from them is emitted.
 
-**The selection and the public guard.** The file is made from the selection: every resource that is not
-deleted, and every value, file value and LinkValue that is neither deleted nor superseded and belongs to a
-selected resource (one that names it as an object or, for a LinkValue, its `rdf:subject`). Before anything is
-written, every selected subject, kinds omitted whole included, is checked against its own `kb:hasPermissions`
-in the data graph: one plain string of `|`-separated entries `<token> <group>[,<group>…]`, tokens `RV` < `V` <
-`M` < `D` < `CR`, in any order. Only an entry naming `knora-admin:UnknownUser` (or its full IRI) counts, and the
-anonymous user's grant is the highest token among them. `V` or better is public. `RV` passes only on a
-`kb:StillImageFileValue` and makes its representation `"restricted-view"` (§8). Anything else refuses the whole
-project, giving no snapshot and listing every case by subject, kind (resource or value) and class: no grant, `RV`
-on any other subject, no `kb:hasPermissions`, or one that is not one plain string of known tokens and non-empty
-groups. Unselected subjects are never checked. List nodes (§9) are not checked and carry no rights: a dump
-records no `kb:hasPermissions` on them, and every live one is written. Permissions themselves are never carried.
+**The selection and the public guard.** The selection is every resource that is not deleted, and every value, file
+value and LinkValue that is neither deleted nor superseded and belongs to a selected resource (one that names it as
+an object or, for a LinkValue, its `rdf:subject`). Before anything is written, every selected subject, kinds
+omitted whole included, is checked against its own `kb:hasPermissions` in the data graph: one plain string of
+`|`-separated entries `<token> <group>[,<group>…]`, tokens `RV` < `V` < `M` < `D` < `CR`, in any order. Only an
+entry naming `knora-admin:UnknownUser` (or its full IRI) counts, and the anonymous user's grant is the highest
+token among them. `V` or better is public. `RV` passes only on a `kb:StillImageFileValue` and makes its
+representation `"restricted-view"` (§8). A subject with no grant, or with `RV` on anything else, is left out. A
+subject with no `kb:hasPermissions`, or with one that is not one plain string of known tokens and non-empty groups,
+refuses the whole project, giving no snapshot and listing every such subject by IRI, kind (resource or value) and
+class. Unselected subjects are never checked. List nodes (§9) are not checked and carry no rights: a dump records
+no `kb:hasPermissions` on them, and every live one is written. Permissions themselves are never carried.
+
+**Left-out items.** The file is made from the selection without the left-out items. A left-out resource takes its
+values, links and representation with it. A left-out subject is treated as a deleted one: its predicates are not
+checked. What depends on a left-out item:
+
+| Depends on a left-out item | Result |
+|----------------------------|--------|
+| a link or membership (§6, §7) to a left-out resource | dropped |
+| a link or membership whose LinkValue is left out | dropped, unless another live LinkValue describes it |
+| a resource that loses a parent (§7) to a left-out item and has none left | left out |
+| an annotation (§10) that loses a target to a left-out item and has none left | left out |
+| a Region (or a sub-class) that loses its `kb:GeomValue` and has none left | left out |
+| a resource with another parent, or an annotation with another target | stays, with that one |
+| a Region whose comment or colour is left out | stays; without a comment `oa:highlighting` (§10) |
+| a resource whose file value is left out | stays, without a representation |
+| a resource whose seqnum value is left out | stays, without `dao:seqnum` |
+| a URI value (§4.5) that is the IRI or ARK of a left-out item | dropped |
+
+"Loses to a left-out item" means that the resource or the LinkValue is left out. The rules repeat until nothing more is
+left out, so a Region on a page of a left-out book is left out with both. A project of which every resource is left out
+gives no snapshot; one that has no resource at all does. The producer reports how many resources were left out, and how
+many values of the resources that stay: file, seqnum and link values included, but not a link or URI value dropped for
+its target.
+
+**Links in formatted text.** In `dao:valueHasXml` an `<a>` whose `href` is a left-out item is replaced by its content, and
+any other attribute whose whole value is one is removed. A value is a left-out item when it is, with its character
+references resolved and without white space around it:
+
+- the IRI of a left-out resource or value, or of a value below a left-out resource;
+- an ARK URL of one: after `ark:/`, `<naan>/<version>/<shortcode>/<resource id>[/<value id>][.<timestamp>]`, where `=`
+  stands for `-` and the last character of each id is a check character. The value id is the value's
+  `kb:valueHasUUID`.
+
+XML without such a link is carried byte for byte, and so is XML that is not well-formed. Every other text is
+verbatim: the producer does not look for the id, the address, the file name or the label of a left-out item in running
+text, a label, an author or a copyright holder, so one that is written there stays. A link by another address, such as an ARK of version
+0, stays too, and so does one to a deleted item.
 
 **The closed list.** Every subject of the data graph has exactly one known kind, and every predicate and
 `rdf:type` on it is one the emitter handles for that kind. Anything outside the list is a violation, and a run
-with violations fails with all of them listed at once, giving no snapshot. Deleted and superseded subjects are
+with violations fails with all of them listed at once, giving no snapshot. Deleted, superseded and left-out subjects are
 dropped before their predicates are checked, but still need a known kind. The producer names a predicate
 outside the list by its subject's kind: `unknown-predicate` (resource, §6), `unknown-value-predicate`,
 `unknown-file-value-predicate`, `unknown-link-value-predicate` and `unknown-list-node-predicate`. A subject with
@@ -823,3 +868,9 @@ every such id is a row of the §12 table; columns 2 and 4 are informational, and
   A dump with it, refused before, now lifts, and its snapshot equals that of the same dump without it; any other
   dump's snapshot is unchanged, so `TRANSFORMATION_VERSION` stays. Dropping the licence is the owner's decision;
   carrying it waits for DAO's rights terms (D14, DEV-8171).
+- 2026-12-23 — still interim format version 1: the terms and their meaning are the same (DEV-7990). §1, §2, §4.1,
+  §4.5, §6–§11: a resource or value the anonymous user may not fully view is left out, no longer a reason to refuse the
+  project, with what depends on it and the links to it in formatted text. Missing and malformed permissions refuse as
+  before; a project of which every resource is left out gives no snapshot. A dump whose
+  selection is public throughout gives the same snapshot as before; one refused before for such an item now lifts, so
+  `TRANSFORMATION_VERSION` rises to 3.

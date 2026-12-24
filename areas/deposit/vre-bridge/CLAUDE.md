@@ -10,7 +10,7 @@ Seven crates, each in its own directory.
 
 | Crate | Directory | Role | Holds |
 |---|---|---|---|
-| `vre-bridge-lift` | `lift/` | `lift` | the lift (`lift`, `Lifted`, `LiftError`, `Violation`, `SelectedFiles`): the selection, the selected file values, the public guard and dsp-incubator's `dao-lift` `snapshot` as a library; `FORMAT.md`; the format and transformation versions |
+| `vre-bridge-lift` | `lift/` | `lift` | the lift (`lift`, `Lifted`, `LiftError`, `Violation`, `SelectedFiles`): the selection, the selected file values, the public guard and dsp-incubator's `dao-lift` `snapshot` as a library; what is left out and its count (`LeftOut`); `FORMAT.md`; the format and transformation versions |
 | `vre-bridge-core` | `core/` | `core` | settings (`RawSettings`, `Settings::parse`), the allowlist and server ids, the allowlist's overrides and their rules (`Delta`, `Allowlist::apply`, `Overrides`), refresh decisions (`decide`), the shipped-input digest (`inputs_digest`), DaTEI's file mapping and file manifest (`FileMapping`, `plan_files`, `manifest_bytes`), outcomes and their exit status |
 | `vre-bridge-store` | `store/` | `store` | the subtrees: generations, Ready tokens, the replacement record (`record.rs`), recovery, cleanup, the comparison with what is online (`holds_output`), the lock; the history's SQLite file (`history`); a path's free space (`free_space`, `Space`: `statvfs` through `rustix`) |
 | `vre-bridge-client` | `client/` | `client` | DSP-API with the service identity (`ServiceIdentity`, `Server`): project lookup, change check, export, the dump's download and private unpacking (`private_work_dir`, `unpack`), anonymous file downloads |
@@ -161,7 +161,18 @@ one `deposit-server` instance per history file: a second live one would close th
 `interrupted`. Rows never carry an address; the nightly run deletes the rows older than 30 days as well, and an
 inactive bridge's `start` does, by the system clock. The pages' reads (`History::recent`, `page`, `projects`)
 take `now`, the bridge's clock or the system's, and leave out the rows older than `RETENTION` that no prune has
-deleted yet.
+deleted yet. Beside the events, the table `left_out` holds one row per project with the counts of its last exported
+generation, not bound to the 30 days and deleted when the project is withdrawn or empty. An empty project's counts
+come from its empty record, so the page shows them without a history.
+
+**The records beside the lock file** are `<LOCK_FILE>.nightly`, `<LOCK_FILE>.start` and, per project with nothing public,
+`<LOCK_FILE>.empty.<SHORTCODE>` (`EmptyRecords` in `vre-bridge-store`, `EmptyRecord` in `vre-bridge-core`): what its tokens
+would say, and the two counts. All are written under the lock, never into a subtree. The tokens are withdrawn, `sync`
+first, before the empty record is written, and the record is deleted before a new generation is committed; one that
+cannot be deleted fails the refresh (`Failed(Store)`) and nothing is published. `withdraw` always tries both tokens and
+returns the first error; a lone token forces an export at the next start or nightly run. `decide` reads the record only
+when both tokens are missing, and one that cannot be read counts as none, so a crash at any point costs at most one
+export.
 
 **Panics** (`withhold.rs`): a panic's payload may quote the data a refresh handles, so every task and blocking
 closure this crate spawns goes through `withhold::spawn` or `withhold::spawn_blocking`, and `deposit-server`'s panic
@@ -203,7 +214,8 @@ reads the environment's allowlist and no override.
 4. Sweep the `vre-bridge-dump-*` directories in `WORK_DIR`.
 5. Recover every allowlisted project.
 6. Remove the projects no longer allowlisted (nothing for an empty allowlist): each withdrawn one is reported
-   as outcome `removed`, at warning level; a directory noted in 3 that still has no token is deleted.
+   as outcome `removed`, at warning level; a directory noted in 3 that still has no token is deleted,
+   and so are the empty records of projects off the allowlist.
 7. Refresh each allowlisted project in order, on a Sunday (`nightly_demand`, by the run's local date) with
    `Demand::IfOutputDiffers`, the weekly full export, else with `Demand::IfChanged`; a project's failure does not stop the others. A busy dump slot
    queues the project with a not-before time `DUMP_RETRY_SECS` later; the run sleeps until the earliest is
@@ -266,13 +278,16 @@ refresh would release the lock while a blocking write goes on; a refresh that pa
 - **`lift/FORMAT.md` is normative.** Where the code and `FORMAT.md` disagree, the code is wrong. An output change
   updates `FORMAT.md` and adds a §16 line; sections are never renumbered (`format_doc_tests.rs` checks both).
 - **The guard sees every resource and value that is written.** `lift` reads the dump (`snapshot::Read`), selects
-  (`selection.rs`), checks the selection (`guard.rs`), then builds from that same `Selection` with the guard's
-  `Rights`; nothing in the snapshot code re-derives what is current, and a subject without rights from the guard is
+  (`selection.rs`), checks the selection (`guard.rs`), then builds from that same `Selection`, without what is
+  left out, with the guard's `Rights`; nothing in the snapshot code re-derives what is current, and a subject without rights from the guard is
   `LiftError::Internal`, never public. List nodes are outside the selection: they carry no permissions and no
-  rights (`FORMAT.md` §11). The guard refuses on any violation and fails closed: a missing or unreadable
-  `knora-base:hasPermissions` refuses, and only `knora-admin:UnknownUser` counts.
-- **A bad dump is an error, not a panic.** A refused project is `LiftError::Refused`, a dump that breaks the format
-  `LiftError::ClosedWorld`, each listing every case; production code calls no `expect`, `unwrap`, `panic!` or
+  rights (`FORMAT.md` §11). What the anonymous user may not view is left out, with what depends on it
+  (`dependents.rs`) and the links to it in formatted text (`links.rs`); names, ids and addresses in running text are not
+  searched for. The guard fails closed: a missing or unreadable `knora-base:hasPermissions` refuses the project, and only
+  `knora-admin:UnknownUser` counts.
+- **A bad dump is an error, not a panic.** Permissions that cannot be read are `LiftError::Refused`, a dump that breaks
+  the format `LiftError::ClosedWorld`, each listing every case. `LiftError::NothingPublic` is neither: every permission
+  was read and every resource is left out, and the refresh takes the project offline as `Outcome::Empty`. Production code calls no `expect`, `unwrap`, `panic!` or
   `unreachable!` (denied in `lift/src/lib.rs`). `lift` blocks and holds the whole dump in memory: an async caller
   runs it in `spawn_blocking`.
 - **`TRANSFORMATION_VERSION` rises with any change to the snapshot, the file manifest or the rights record the bridge
@@ -312,9 +327,12 @@ refresh would release the lock while a blocking write goes on; a refresh that pa
   the work directory's removal run in `spawn_blocking` with owned arguments; no `GenerationWriter` is held
   across an `.await`. A panic there ends the refresh as `Failed(Internal)`; its payload is not logged.
 - **Once an export id is known, the export is deleted on every path**, the outcome unchanged; a running export
-  is waited for once more. A refused or failed refresh leaves the tokens as they were.
+  is waited for once more. A refused or failed refresh leaves the tokens as they were; one that finds nothing
+  public removes them.
 - **A refresh logs no value of the dump.** A guard violation is logged as its IRI, class and reason (the first
-  50, then the total), a closed-world refusal as its rules and counts, a load error as its kind and line;
+  50, then the total), a closed-world refusal as its rules and counts, a load error as its kind and line,
+  what is left out as two counts, never as IRIs, except a left-out item that a file mapping names; `refresh ended` with
+  outcome `empty` is a warning when the project goes offline and info when it was empty before;
   `LiftError`'s text is logged only for `Dump` and `Internal`, which name no literal.
 - **`unpack` reads the zip by name only.** It checks every central-directory entry before writing anything (an
   absolute path, `..`, a symlink or two entries of one name fail the dump) and never calls `ZipArchive::extract`;
@@ -322,8 +340,8 @@ refresh would release the lock while a blocking write goes on; a refresh that pa
   `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES` and `EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES` (`ClientError::TooLarge`).
 
 - **A file mapped by `iri` must be in the guarded selection.** The lift returns the selected files (`Lifted::files`):
-  the current file values of each resource the snapshot holds, taken from the same `Selection` the guard
-  checked. The refresh resolves a file mapping's IRIs against them alone and reads nothing else of the dump; a
+  the current file values of each resource the snapshot holds, without the left-out ones, taken from the same
+  `Selection` the guard checked. The refresh resolves a file mapping's IRIs against them alone and reads nothing else of the dump; a
   file mapped by `input` is checked against the shipped inputs' names only (`plan_files`).
 - **A file is downloaded only below the server's configured bases.** `Server::download_file` refuses any other
   URL or scheme, and a URL with credentials, a query, a fragment or an encoded separator, before a request, follows no redirect, stops at

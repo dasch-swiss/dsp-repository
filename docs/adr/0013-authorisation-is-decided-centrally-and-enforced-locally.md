@@ -13,8 +13,8 @@ from and where it is applied. The decision, phrased so a violation is describabl
   a resource or a file serves its rights with it (ADR-0012); no capability authors, overrides or infers a
   right. Before the archive exists, the Deposit Area's VRE bridge stands in for its policy data
   (`areas/deposit/ADR-0005`): it writes into the interim format the rights it found in the VRE, "public", or
-  "restricted view" for a still image the anonymous user may see only at a reduced size, and refuses a project
-  with anything else, so it never decides a right of its own. How the decision function answers for a version
+  "restricted view" for a still image the anonymous user may see only at a reduced size, and leaves out
+  anything else, so it never decides a right of its own. How the decision function answers for a version
   with restricted view, visible but only at a reduced size, is not decided.
 - **A data classification travels beside the rights.** Each Representation version carries, besides its
   rights, a data classification saying how sensitive its data is, recorded and served the same way. Today one

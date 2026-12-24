@@ -16,18 +16,20 @@ use vre_bridge_client::{
 };
 use vre_bridge_core::{
     decide, inputs_digest, manifest_bytes, plan_files, shipped_names, AllowlistEntry, Decision, Demand, Download,
-    FailureReason, FileMapping, FileValue, Outcome, RefusalReason, Running, ServerId, Settings, FILE_MAPPING,
+    EmptyRecord, FailureReason, FileMapping, FileValue, Outcome, RefusalReason, Running, ServerId, Settings,
+    FILE_MAPPING,
 };
-use vre_bridge_lift::{LiftError, Lifted, SelectedFiles, Snapshot, Violation};
+use vre_bridge_lift::{LeftOut, LiftError, Lifted, SelectedFiles, Snapshot, Violation};
 use vre_bridge_store::history::{EventKey, Trigger};
 use vre_bridge_store::{
-    bytes_below, free_space, new_generation_name, Lock, OnlineSizes, Space, StoreError, Subtree, Subtrees, TokenState,
-    RIGHTS_RECORD,
+    bytes_below, free_space, new_generation_name, EmptyRecords, Lock, OnlineSizes, Space, StoreError, Subtree,
+    Subtrees, TokenState, RIGHTS_RECORD,
 };
 
+use crate::empty::empty_record;
 use crate::space::{lacks_space, SAMPLE_TIMEOUT};
 use crate::withhold::spawn_blocking;
-use crate::{Clock, RefreshReport, RefreshSizes, Report, Vre};
+use crate::{Clock, LeftOutCount, LeftOutOf, RefreshReport, RefreshSizes, Report, Vre};
 
 /// How far ahead of the bridge's clock a forced refresh's change check asks: a cutoff in the
 /// future lists no resource and yields only `asOf`, since the endpoint has no paging.
@@ -85,6 +87,7 @@ impl From<Outcome> for Stop {
 struct Done {
     outcome: Outcome,
     sizes: Option<RefreshSizes>,
+    left_out: Option<LeftOutCount>,
 }
 
 /// The project's state when the refresh started, which the new tokens build on.
@@ -92,6 +95,12 @@ struct Start {
     running: Running,
     decision: Decision,
     previous: Option<Generation>,
+    empty: bool,
+}
+
+enum LiftedDump {
+    Public(Snapshot, SelectedFiles, LeftOut),
+    Empty(LeftOut),
 }
 
 type LiftFn = fn(&Path) -> Result<Lifted, LiftError>;
@@ -102,6 +111,7 @@ pub struct Refresher {
     vre: Arc<dyn Vre>,
     report: Arc<dyn Report>,
     subtrees: Subtrees,
+    empty: EmptyRecords,
     settings: Arc<Settings>,
     clock: Arc<dyn Clock>,
     /// `vre_bridge_lift::lift`; a test puts a panicking one here.
@@ -122,6 +132,7 @@ impl Refresher {
             vre,
             report,
             subtrees,
+            empty: EmptyRecords::beside(&settings.lock_file),
             settings,
             clock,
             lift: vre_bridge_lift::lift,
@@ -147,8 +158,8 @@ impl Refresher {
     /// Refreshes `entry`'s project from its server; `demand` says what happens when its tokens
     /// match. `trigger` is what the report records as having started it, given by the caller, never
     /// derived from `demand`; `event_key` is the history row the caller opened for it, which the
-    /// report closes. A refused or failed refresh leaves the project's tokens as they were, and
-    /// every outcome is reported.
+    /// report closes. A refused or failed refresh leaves the project's tokens as they were, one
+    /// that finds nothing public removes them, and every outcome is reported.
     ///
     /// The future must run to its end, never be dropped early: a blocking step, the generation's
     /// writing included, cannot be stopped, and would go on after the caller released the lock.
@@ -175,7 +186,7 @@ impl Refresher {
                 info!("another caller's export holds the dump slot");
                 return Err(Busy);
             }
-            Err(Stop::Ended(outcome)) => Done { outcome, sizes: None },
+            Err(Stop::Ended(outcome)) => Done { outcome, sizes: None, left_out: None },
         };
         self.report.refresh(&RefreshReport {
             project: entry.shortcode.clone(),
@@ -184,6 +195,7 @@ impl Refresher {
             duration: started.elapsed(),
             ended_at: self.clock.now(),
             sizes: done.sizes,
+            left_out: done.left_out,
             trigger,
             event_key,
         });
@@ -199,15 +211,18 @@ impl Refresher {
     }
 
     pub(crate) async fn published_matches(&self, entry: &AllowlistEntry) -> bool {
-        let (subtrees, inputs, entry) = (self.subtrees.clone(), self.settings.inputs_dir.clone(), entry.clone());
+        let (subtrees, records) = (self.subtrees.clone(), self.empty.clone());
+        let (inputs, entry) = (self.settings.inputs_dir.clone(), entry.clone());
         let matches = spawn_blocking(move || {
             let Ok(digest) = shipped_digest(&inputs, &inputs.join(&entry.shortcode)) else {
                 return false;
             };
             let (sync, media) = subtrees.read_tokens(&entry.shortcode);
+            let empty = empty_record(&records, &entry.shortcode, (&sync, &media));
             let (sync, media) = (valid(sync), valid(media));
             let running = Running::new(digest);
-            let decision = decide(sync.as_ref(), media.as_ref(), &entry, &running, Demand::IfChanged);
+            let known = (sync.as_ref(), media.as_ref(), empty.as_ref());
+            let decision = decide(known.0, known.1, known.2, &entry, &running, Demand::IfChanged);
             !matches!(decision, Decision::Forced(_))
         });
         matches.await.unwrap_or_else(|join| {
@@ -242,7 +257,7 @@ impl Refresher {
             .await
             .map_err(|e| client_failure("the change check", &e))?;
         if matches!(start.decision, Decision::CheckChanges { .. }) && changes.count == 0 {
-            return Ok(Done { outcome: Outcome::Unchanged, sizes: None });
+            return Ok(Done { outcome: Outcome::Unchanged, sizes: None, left_out: None });
         }
         let t = DateTime::parse_from_rfc3339(&changes.as_of)
             .map(|t| t.with_timezone(&Utc))
@@ -263,18 +278,20 @@ impl Refresher {
         done
     }
 
-    /// Recovers the project, reads its tokens and digests its shipped inputs. A project without
-    /// its inputs directory ships none; it is looked for on every refresh.
+    /// Recovers the project, reads its tokens, or its empty record without any, and digests its
+    /// shipped inputs. A project without its inputs directory ships none; it is looked for on every
+    /// refresh.
     async fn start(&self, entry: &AllowlistEntry, demand: Demand) -> Result<Start, Stop> {
-        let (sync, media) = self
+        let (sync, media, empty) = self
             .blocking("recovering the project", FailureReason::Store, {
-                let subtrees = self.subtrees.clone();
+                let (subtrees, records) = (self.subtrees.clone(), self.empty.clone());
                 let shortcode = entry.shortcode.clone();
                 let clock = Arc::clone(&self.clock);
                 move || {
-                    subtrees
-                        .recover_project(&shortcode, clock.now())
-                        .map(|()| subtrees.read_tokens(&shortcode))
+                    subtrees.recover_project(&shortcode, clock.now())?;
+                    let (sync, media) = subtrees.read_tokens(&shortcode);
+                    let empty = empty_record(&records, &shortcode, (&sync, &media));
+                    Ok::<_, StoreError>((sync, media, empty))
                 }
             })
             .await?;
@@ -289,9 +306,9 @@ impl Refresher {
 
         let (sync, media) = (valid(sync), valid(media));
         let running = Running::new(digest);
-        let decision = decide(sync.as_ref(), media.as_ref(), entry, &running, demand);
+        let decision = decide(sync.as_ref(), media.as_ref(), empty.as_ref(), entry, &running, demand);
         let previous = sync.map(|token| token.provenance.generation);
-        Ok(Start { running, decision, previous })
+        Ok(Start { running, decision, previous, empty: empty.is_some() })
     }
 
     async fn dump_and_write(
@@ -321,14 +338,21 @@ impl Refresher {
                 }
             })
             .await?;
-        let (snapshot, selected) = self.lift(dump_dir).await?;
+        let (snapshot, selected, left_out) = match self.lift(dump_dir).await? {
+            LiftedDump::Public(snapshot, selected, left_out) => (snapshot, selected, left_out),
+            LiftedDump::Empty(left_out) => return self.take_offline(entry, t, start, left_out).await,
+        };
         let mapped = self.mapped(entry, &selected).await?;
         let (snapshot, mapped) = match (&start.decision, &start.previous) {
             (Decision::CompareOutput, Some(online)) => {
                 let compared = self.compare(entry, online.clone(), snapshot, mapped).await?;
                 if compared.same {
                     info!("the export's output is what is online; nothing is replaced");
-                    return Ok(Done { outcome: Outcome::Unchanged, sizes: None });
+                    return Ok(Done {
+                        outcome: Outcome::Unchanged,
+                        sizes: None,
+                        left_out: Some(LeftOutCount { of: LeftOutOf::Generation(online.clone()), left_out }),
+                    });
                 }
                 (compared.snapshot, compared.mapped)
             }
@@ -344,21 +368,29 @@ impl Refresher {
         self.check_space(entry, &snapshot, files.as_ref()).await?;
 
         let token = Token {
-            as_of: t.format("%Y-%m-%dT%H:%M:%S%.fZ").to_string(),
+            as_of: as_of(t),
             server: server.as_str().to_owned(),
             running: start.running,
             previous: start.previous,
         };
-        let sizes = self
+        let (generation, sizes) = self
             .blocking("writing the generation", FailureReason::Store, {
-                let subtrees = self.subtrees.clone();
+                let (subtrees, records) = (self.subtrees.clone(), self.empty.clone());
                 let shortcode = entry.shortcode.clone();
                 let inputs = self.settings.inputs_dir.join(&entry.shortcode);
                 let clock = Arc::clone(&self.clock);
                 move || {
-                    write_generation(&subtrees, &shortcode, t, &snapshot, &inputs, files.as_ref(), token, || {
-                        clock.now()
-                    })
+                    write_generation(
+                        &subtrees,
+                        &records,
+                        &shortcode,
+                        t,
+                        &snapshot,
+                        &inputs,
+                        files.as_ref(),
+                        token,
+                        || clock.now(),
+                    )
                 }
             })
             .await?;
@@ -370,6 +402,44 @@ impl Refresher {
                 snapshot: sizes.sync,
                 media: sizes.media,
             }),
+            left_out: Some(LeftOutCount { of: LeftOutOf::Generation(generation), left_out }),
+        })
+    }
+
+    async fn take_offline(
+        &self,
+        entry: &AllowlistEntry,
+        t: DateTime<Utc>,
+        start: Start,
+        left_out: LeftOut,
+    ) -> Result<Done, Stop> {
+        let record = EmptyRecord {
+            as_of: as_of(t),
+            server: entry.server.as_str().to_owned(),
+            interim_format_version: start.running.interim_format_version,
+            transformation_version: start.running.transformation_version,
+            inputs_digest: start.running.inputs_digest,
+            left_out_resources: left_out.resources as u64,
+            left_out_values: left_out.values as u64,
+        };
+        let (subtrees, records) = (self.subtrees.clone(), self.empty.clone());
+        let shortcode = entry.shortcode.clone();
+        self.blocking("taking the project offline", FailureReason::Store, move || {
+            subtrees.withdraw(&shortcode)?;
+            let recorded = match record.to_text() {
+                Ok(text) => records.write(&shortcode, &text).map_err(|e| e.to_string()),
+                Err(e) => Err(e.to_string()),
+            };
+            if let Err(e) = recorded {
+                error!(project = %shortcode, error = %e, "the project is offline, but its empty record cannot be written");
+            }
+            Ok::<_, StoreError>(())
+        })
+        .await?;
+        Ok(Done {
+            outcome: Outcome::Empty,
+            sizes: None,
+            left_out: Some(LeftOutCount { of: LeftOutOf::Everything { already: start.empty }, left_out }),
         })
     }
 
@@ -662,15 +732,17 @@ impl Refresher {
     /// Lifts the unpacked dump; returns the snapshot with the lift's selected file values. A
     /// refusal is logged without a value: each guard violation names an IRI, a class and a reason,
     /// a closed-world refusal only its rules and counts.
-    async fn lift(&self, dump_dir: PathBuf) -> Result<(Snapshot, SelectedFiles), Stop> {
+    async fn lift(&self, dump_dir: PathBuf) -> Result<LiftedDump, Stop> {
         let lift = self.lift;
-        let lifted = spawn_blocking(move || lift(&dump_dir).map(|lifted| (lifted.snapshot, lifted.files))).await;
+        let parts = |lifted: Lifted| LiftedDump::Public(lifted.snapshot, lifted.files, lifted.left_out);
+        let lifted = spawn_blocking(move || lift(&dump_dir).map(parts)).await;
         match lifted {
             Ok(Ok(lifted)) => Ok(lifted),
             Ok(Err(LiftError::Refused { violations })) => {
                 log_violations(&violations);
                 Err(Outcome::Refused(RefusalReason::PublicGuard).into())
             }
+            Ok(Err(LiftError::NothingPublic { left_out })) => Ok(LiftedDump::Empty(left_out)),
             Ok(Err(LiftError::ClosedWorld(report))) => {
                 let counts = report.counts();
                 for (rule, count) in &counts {
@@ -716,6 +788,10 @@ impl Refresher {
     }
 }
 
+fn as_of(t: DateTime<Utc>) -> String {
+    t.format("%Y-%m-%dT%H:%M:%S%.fZ").to_string()
+}
+
 /// What a new token records beyond its generation.
 struct Token {
     as_of: String,
@@ -758,11 +834,12 @@ fn read_mapping(inputs: &Path) -> Result<Option<(FileMapping, Vec<String>)>, Str
 
 /// Writes the new generation into both subtrees and makes it current: shipped inputs, the
 /// rights record, the downloaded files and the file manifest into `media`, the snapshot into
-/// `sync`, streamed from its lines. `now_after_rename` is the commit's clock, read once the
-/// `sync` token names the new generation.
+/// `sync`, streamed from its lines. An empty record is deleted before the tokens are written.
+/// `now_after_rename` is the commit's clock, read once the `sync` token names the new generation.
 #[allow(clippy::too_many_arguments)]
 fn write_generation(
     subtrees: &Subtrees,
+    records: &EmptyRecords,
     shortcode: &str,
     t: DateTime<Utc>,
     snapshot: &Snapshot,
@@ -770,7 +847,7 @@ fn write_generation(
     files: Option<&Files>,
     token: Token,
     now_after_rename: impl FnOnce() -> DateTime<Utc>,
-) -> Result<vre_bridge_store::Sizes, StoreError> {
+) -> Result<(Generation, vre_bridge_store::Sizes), StoreError> {
     let mut attempt = 1;
     let mut writer = loop {
         match subtrees.begin(shortcode, new_generation_name(&t)?) {
@@ -790,9 +867,10 @@ fn write_generation(
     }
     writer.write_from(Subtree::Sync, SNAPSHOT_FILE, &mut snapshot.reader())?;
     let sizes = writer.sizes();
+    let generation = writer.generation().clone();
     let ready = ReadyToken {
         provenance: Provenance {
-            generation: writer.generation().clone(),
+            generation: generation.clone(),
             as_of: token.as_of,
             server: token.server,
             interim_format_version: token.running.interim_format_version,
@@ -801,8 +879,9 @@ fn write_generation(
         },
         previous_generation: token.previous,
     };
+    records.delete(shortcode)?;
     writer.commit(&ready, now_after_rename)?;
-    Ok(sizes)
+    Ok((generation, sizes))
 }
 
 /// Deletes every leftover private work directory directly below `work_dir`, as a killed process

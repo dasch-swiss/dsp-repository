@@ -113,7 +113,7 @@ impl Lock {
     }
 }
 
-fn replace(path: &Path, text: &str) -> Result<()> {
+pub(crate) fn replace(path: &Path, text: &str) -> Result<()> {
     let mut temp = OsString::from(path.as_os_str());
     temp.push(".tmp");
     let temp = PathBuf::from(temp);

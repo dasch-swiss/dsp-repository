@@ -17,8 +17,20 @@ rust_library(
     deps = [
         "@crates//:oxigraph",
         "@crates//:oxsdatatypes",
+        "@crates//:quick-xml",
         "@crates//:thiserror",
     ],
+)
+
+rust_library(
+    name = "left_out_fixture",
+    testonly = True,
+    srcs = ["test_support/left_out.rs"],
+    compile_data = glob(["testdata/pinned/left-out/dump/**"]),
+    crate_name = "left_out_fixture",
+    edition = "2024",
+    visibility = ["//areas/deposit/vre-bridge/server:__pkg__"],
+    deps = ["@crates//:oxigraph"],
 )
 
 rust_test(
@@ -28,4 +40,5 @@ rust_test(
     data = glob(["testdata/pinned/**"]),
     edition = "2024",
     rustc_env = _RUSTC_ENV,
+    deps = [":left_out_fixture"],
 )

@@ -10,7 +10,7 @@ use tokio::time::Instant;
 use tracing::{error, info, warn, Instrument as _};
 use vre_bridge_core::{Allowlist, AllowlistEntry, Demand, FailureReason, Outcome};
 use vre_bridge_store::history::Trigger;
-use vre_bridge_store::{Lock, Online, RecoveryReport, RemovalReport, StoreError};
+use vre_bridge_store::{EmptyRecords, Lock, Online, RecoveryReport, RemovalReport, StoreError};
 
 use crate::bridge::{log_recovery, online_of, sweep_and_log, Active};
 use crate::withhold::spawn_blocking;
@@ -130,6 +130,7 @@ impl Active {
         let lock = Arc::clone(lock);
         let work_dir = self.settings.work_dir.clone();
         let subtrees = self.subtrees.clone();
+        let records = EmptyRecords::beside(&self.settings.lock_file);
         let shortcodes = allowlist.shortcodes();
         let clock = Arc::clone(&self.clock);
         let prepared = spawn_blocking(move || {
@@ -141,6 +142,9 @@ impl Active {
             sweep_and_log(&work_dir);
             let recovered = subtrees.recover(&shortcodes, clock.now());
             let removed = subtrees.remove_unlisted(&shortcodes, &tokenless);
+            if let Err(e) = records.delete_unlisted(&shortcodes) {
+                warn!(error = %e, "the empty record of a project no longer allowlisted cannot be deleted");
+            }
             let online = online_of(&subtrees, shortcodes);
             Ok::<_, StoreError>(Some(Prepared { recovered, removed, online }))
         })
@@ -195,6 +199,7 @@ impl Active {
             duration: Duration::ZERO,
             ended_at: self.clock.now(),
             sizes: None,
+            left_out: None,
             trigger: Trigger::Nightly,
             event_key: None,
         });

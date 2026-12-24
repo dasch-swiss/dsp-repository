@@ -10,6 +10,7 @@
 mod datei;
 mod decide;
 mod digest;
+mod empty;
 mod outcome;
 mod overrides;
 mod settings;
@@ -20,6 +21,7 @@ pub use datei::{
 };
 pub use decide::{decide, Decision, Demand, RefreshReason, Running};
 pub use digest::{inputs_digest, shipped_names, DigestError, RESERVED_NAMES};
+pub use empty::EmptyRecord;
 pub use outcome::{FailureReason, Outcome, RefusalReason};
 pub use overrides::{Applied, Delta, Difference, Overrides, Refusal};
 pub use settings::{

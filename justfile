@@ -123,6 +123,10 @@ check-live-tests-ignored:
 check-stand-in-fixture:
     bash .github/scripts/check-stand-in-fixture.sh
 
+# Verify TRANSFORMATION_VERSION is higher than origin/main's when a pinned case of the VRE bridge that origin/main holds changed. Run by `just check`. (DEV-8036)
+check-transformation-version:
+    bash .github/scripts/check-transformation-version.sh
+
 # The pinned nightly rustfmt: `$RUSTFMT` when set (the Nix shell exports it), else rustup's. A bare `rustfmt` would be the stable one, which ignores .rustfmt.toml's nightly options. It formats files, so the edition is passed: 2024 for dsp-cli and vre-bridge-lift, 2021 for the rest of the tree.
 
 [private]
@@ -134,7 +138,7 @@ _rustfmt *ARGS:
     git ls-files -z 'dsp-cli/**.rs' 'areas/deposit/vre-bridge/lift/**.rs' | xargs -0 "$rustfmt" --edition 2024 {{ ARGS }}
 
 # Run every gate script, the format checks and clippy over every Bazel target, tests included, with `-Dwarnings` (set in .bazelrc). FLAGS: extra Bazel flags, such as CI's `--config=ci` and remote flags.
-check *FLAGS: verify-checksums check-shared-paths check-capability-deps check-views-no-axum check-datei-no-fs check-datastar-attributes check-adr-refs check-live-tests-ignored check-stand-in-fixture
+check *FLAGS: verify-checksums check-shared-paths check-capability-deps check-views-no-axum check-datei-no-fs check-datastar-attributes check-adr-refs check-live-tests-ignored check-stand-in-fixture check-transformation-version
     #!/usr/bin/env bash
     set -euo pipefail
     just --check --fmt --unstable
@@ -317,8 +321,6 @@ audit:
     cargo audit --file Cargo.Bazel.lock "${ignores[@]}"
     cargo audit --file dsp-cli/Cargo.lock "${ignores[@]}"
     osv-scanner scan source --lockfile=Cargo.lock:Cargo.Bazel.lock --lockfile=Cargo.lock:dsp-cli/Cargo.lock --config=osv-scanner.toml
-
-# The images' build flags: a release build, stamped (the editor's footer version). The targets select the musl platform themselves (`//tools/image:defs.bzl`).
 
 IMAGE_FLAGS := "--config=release --stamp"
 
@@ -708,7 +710,7 @@ test-e2e-dpe *FLAGS: _check-node
     export ACCESS_SERVER_BIN
     cd areas/access/dpe/web-e2e-tests && npx playwright test tests/project-filters.spec.ts --project=chromium
 
-# Run CPE's E2E suite on Incunabula with JavaScript on (axe included), against a release build; Playwright starts the server on port 4102 with CPE_BASE=/cpe. No stylesheet build: CPE's stylesheets are compiled into the binary. FLAGS: extra Bazel flags, such as CI's.
+# Run CPE's E2E suite with JavaScript on (axe included), against a release build: on Incunabula, and on the synthetic project `kites` for the search and the filters. Playwright starts a server for each, on ports 4102 and 4103, with CPE_BASE=/cpe. No stylesheet build: CPE's stylesheets are compiled into the binary. FLAGS: extra Bazel flags, such as CI's.
 [group('dpe')]
 test-e2e-cpe *FLAGS: _check-node
     #!/usr/bin/env bash
@@ -717,14 +719,14 @@ test-e2e-cpe *FLAGS: _check-node
     export ACCESS_SERVER_BIN
     cd areas/access/cpe/web-e2e-tests && npx playwright test
 
-# Run CPE's accessibility E2E tests (WCAG 2.1 AA via axe-core), built as for `test-e2e-cpe`. FLAGS: extra Bazel flags, such as CI's.
+# Run CPE's accessibility E2E tests (WCAG 2.1 AA via axe-core) on both projects, built as for `test-e2e-cpe`. FLAGS: extra Bazel flags, such as CI's.
 [group('dpe')]
 test-a11y-cpe *FLAGS: _check-node
     #!/usr/bin/env bash
     set -euo pipefail
     ACCESS_SERVER_BIN="$(just -q _release-bin //areas/access/server:access_server {{ FLAGS }})"
     export ACCESS_SERVER_BIN
-    cd areas/access/cpe/web-e2e-tests && npx playwright test tests/accessibility.spec.ts
+    cd areas/access/cpe/web-e2e-tests && npx playwright test accessibility.spec.ts
 
 ###################
 # Editor targets

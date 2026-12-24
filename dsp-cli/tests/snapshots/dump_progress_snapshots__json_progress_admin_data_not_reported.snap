@@ -1,0 +1,5 @@
+---
+source: dsp-cli/tests/dump_progress_snapshots.rs
+expression: buf_to_string(&buf)
+---
+{"event":"admin_data_not_reported","includes_admin":true}

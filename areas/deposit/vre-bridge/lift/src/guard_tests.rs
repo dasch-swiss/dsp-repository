@@ -1,6 +1,8 @@
 //! The selection and the public guard, through [`crate::lift`] on synthetic dumps
 //! written to a temporary directory.
 
+use std::path::Path;
+
 use oxigraph::model::Literal;
 
 use crate::guard::{Problem, SubjectKind, Violation};
@@ -8,29 +10,28 @@ use crate::model::{self, kb, nn};
 use crate::snapshot::tests::{APPLE, Fixture, ZEBRA, boolean, onto, plain, rights_lines, write_dump};
 use crate::snapshot::vocab;
 use crate::test_support::TempDir;
-use crate::{LiftError, Lifted, SelectedFile};
+use crate::{LeftOut, LiftError, Lifted, SelectedFile};
 
 /// The anonymous user may view; written in the order DSP-API usually writes it.
-const PUBLIC: &str =
+pub(crate) const PUBLIC: &str =
     "CR knora-admin:Creator|M knora-admin:ProjectMember|V knora-admin:KnownUser,knora-admin:UnknownUser";
 /// The anonymous user gets nothing.
-const MEMBERS_ONLY: &str = "CR knora-admin:Creator|V knora-admin:ProjectMember";
-const RESTRICTED: &str = "CR knora-admin:Creator|RV knora-admin:UnknownUser";
+pub(crate) const MEMBERS_ONLY: &str = "CR knora-admin:Creator|V knora-admin:ProjectMember";
+pub(crate) const RESTRICTED: &str = "CR knora-admin:Creator|RV knora-admin:UnknownUser";
 
-fn lift(f: &Fixture) -> Result<Lifted, LiftError> {
+pub(crate) fn lift(f: &Fixture) -> Result<Lifted, LiftError> {
     let dir = TempDir::new();
     write_dump(f, &dir);
     crate::lift(dir.path())
 }
 
-fn output(f: &Fixture) -> String {
-    let lifted = lift(f).unwrap_or_else(|e| panic!("the fixture must lift: {e}"));
-    let mut bytes = Vec::new();
-    lifted.snapshot.write_to(&mut bytes).unwrap();
-    String::from_utf8(bytes).unwrap()
+pub(crate) fn output(f: &Fixture) -> String {
+    let dir = TempDir::new();
+    write_dump(f, &dir);
+    lifted_bytes(dir.path())
 }
 
-fn refusal(f: &Fixture) -> Vec<Violation> {
+pub(crate) fn refusal(f: &Fixture) -> Vec<Violation> {
     match lift(f) {
         Err(LiftError::Refused { violations }) => violations,
         Err(other) => panic!("not a refusal: {other}"),
@@ -48,7 +49,7 @@ fn violation(subject: &str, kind: SubjectKind, class: &str, problem: Problem) ->
 }
 
 /// A Page with `permissions` (none for `None`).
-fn page(f: &mut Fixture, iri: &str, permissions: Option<&str>) {
+pub(crate) fn page(f: &mut Fixture, iri: &str, permissions: Option<&str>) {
     f.resource(iri, "Page", "p");
     if let Some(p) = permissions {
         f.add(iri, kb::HAS_PERMISSIONS, plain(p));
@@ -56,7 +57,7 @@ fn page(f: &mut Fixture, iri: &str, permissions: Option<&str>) {
 }
 
 /// A text value `<resource>/values/<id>` under `hasDescription`, with UUID `id`.
-fn text(f: &mut Fixture, resource: &str, id: &str, permissions: Option<&str>) -> String {
+pub(crate) fn text(f: &mut Fixture, resource: &str, id: &str, permissions: Option<&str>) -> String {
     let v = format!("{resource}/values/{id}");
     f.add(resource, &onto("hasDescription"), nn(&v));
     f.add(&v, model::RDF_TYPE, nn(kb::TEXT_VALUE));
@@ -69,7 +70,7 @@ fn text(f: &mut Fixture, resource: &str, id: &str, permissions: Option<&str>) ->
 }
 
 /// A file value of `class` on `resource`, with UUID `id`.
-fn file(f: &mut Fixture, resource: &str, id: &str, class: &str, permissions: &str) -> String {
+pub(crate) fn file(f: &mut Fixture, resource: &str, id: &str, class: &str, permissions: &str) -> String {
     let v = format!("{resource}/values/{id}");
     f.add(resource, kb::HAS_STILL_IMAGE_FILE_VALUE, nn(&v));
     f.add(&v, model::RDF_TYPE, nn(class));
@@ -82,75 +83,13 @@ fn file(f: &mut Fixture, resource: &str, id: &str, class: &str, permissions: &st
     v
 }
 
-/// Every subject kind the guard checks, all viewable, a still image under
-/// restricted view, and a superseded, a deleted and an orphaned value and a
-/// deleted resource that grant the anonymous user nothing.
-fn rich_fixture() -> Fixture {
-    let mut f = Fixture::new();
-    f.onto_triple(&onto("isPartOfBook"), model::RDFS_SUBPROPERTYOF, nn(kb::IS_PART_OF));
-    f.onto_triple(&onto("hasSeqnum"), model::RDFS_SUBPROPERTYOF, nn(kb::SEQNUM));
-    page(&mut f, ZEBRA, Some(PUBLIC));
-    f.resource(APPLE, "Book", "Narrenschiff");
-    f.add(APPLE, kb::HAS_PERMISSIONS, plain("V knora-admin:UnknownUser"));
+const PINNED: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/pinned");
 
-    let current = text(&mut f, ZEBRA, "TEXT2", Some(PUBLIC));
-    let old = text(&mut f, ZEBRA, "TEXT1", Some(MEMBERS_ONLY));
-    f.add(&current, kb::PREVIOUS_VALUE, nn(&old));
-    // Markup: the current version carries its XML; the superseded one, never written, needs none.
-    for v in [&current, &old] {
-        let tag = format!("{v}/standoff/1");
-        f.add(v, kb::VALUE_HAS_STANDOFF, nn(&tag));
-        f.add(v, kb::VALUE_HAS_MAPPING, nn("http://rdfh.ch/standoff/mappings/StandardMapping"));
-        f.add(
-            &tag,
-            model::RDF_TYPE,
-            nn("http://www.knora.org/ontology/standoff#StandoffRootTag"),
-        );
-    }
-    f.add(&current, kb::VALUE_HAS_XML, plain("<text><p>TEXT2</p></text>"));
-    let deleted = text(&mut f, ZEBRA, "GONE", Some(MEMBERS_ONLY));
-    f.add(&deleted, kb::IS_DELETED, boolean("true"));
-    file(&mut f, ZEBRA, "IMAGE", kb::STILL_IMAGE_FILE_VALUE, RESTRICTED);
-
-    let seqnum = format!("{ZEBRA}/values/SEQ");
-    f.add(ZEBRA, &onto("hasSeqnum"), nn(&seqnum));
-    f.add(&seqnum, model::RDF_TYPE, nn(kb::INT_VALUE));
-    f.add(&seqnum, kb::VALUE_HAS_UUID, plain("SEQ"));
-    f.add(
-        &seqnum,
-        kb::VALUE_HAS_INTEGER,
-        Literal::new_typed_literal("7", nn(model::XSD_INTEGER)),
-    );
-    f.add(&seqnum, kb::HAS_PERMISSIONS, plain(PUBLIC));
-
-    let part = format!("{ZEBRA}/values/PART");
-    f.add(ZEBRA, &onto("isPartOfBook"), nn(APPLE));
-    f.add(ZEBRA, &onto("isPartOfBookValue"), nn(&part));
-    f.add(&part, model::RDF_TYPE, nn(kb::LINK_VALUE));
-    f.add(&part, model::RDF_SUBJECT, nn(ZEBRA));
-    f.add(&part, model::RDF_PREDICATE, nn(&onto("isPartOfBook")));
-    f.add(&part, model::RDF_OBJECT, nn(APPLE));
-    f.add(&part, kb::HAS_PERMISSIONS, plain(PUBLIC));
-
-    let link = format!("{ZEBRA}/values/LINK");
-    f.add(ZEBRA, &onto("hasBandTypeL"), nn(APPLE));
-    f.add(ZEBRA, &onto("hasBandTypeLValue"), nn(&link));
-    f.add(&link, model::RDF_TYPE, nn(kb::LINK_VALUE));
-    f.add(&link, model::RDF_SUBJECT, nn(ZEBRA));
-    f.add(&link, model::RDF_PREDICATE, nn(&onto("hasBandTypeL")));
-    f.add(&link, model::RDF_OBJECT, nn(APPLE));
-    f.add(&link, kb::HAS_PERMISSIONS, plain(PUBLIC));
-
-    let root = "http://rdfh.ch/lists/0803/ROOT";
-    f.add(root, model::RDF_TYPE, nn(kb::LIST_NODE));
-    f.add(root, kb::IS_ROOT_NODE, boolean("true"));
-    f.add(root, model::RDFS_LABEL, plain("Bandtypen"));
-
-    let mango = "http://rdfh.ch/0803/MANGO";
-    page(&mut f, mango, Some(MEMBERS_ONLY));
-    f.add(mango, kb::IS_DELETED, boolean("true"));
-    text(&mut f, mango, "OFDELETED", Some(MEMBERS_ONLY));
-    f
+fn lifted_bytes(dump: &Path) -> String {
+    let lifted = crate::lift(dump).unwrap_or_else(|e| panic!("{} must lift: {e}", dump.display()));
+    let mut bytes = Vec::new();
+    lifted.snapshot.write_to(&mut bytes).unwrap();
+    String::from_utf8(bytes).unwrap()
 }
 
 #[test]
@@ -165,53 +104,37 @@ fn a_fully_public_dump_lifts() {
 }
 
 #[test]
-fn a_resource_granting_the_anonymous_user_nothing_is_refused_naming_it() {
+fn a_resource_granting_the_anonymous_user_nothing_is_left_out() {
     let mut f = Fixture::new();
     page(&mut f, ZEBRA, Some(MEMBERS_ONLY));
     page(&mut f, APPLE, Some(PUBLIC));
 
-    assert_eq!(
-        refusal(&f),
-        vec![violation(
-            ZEBRA,
-            SubjectKind::Resource,
-            &onto("Page"),
-            Problem::NotViewable
-        )]
-    );
+    let out = output(&f);
+
+    assert!(!out.contains(ZEBRA) && out.contains(APPLE), "{out}");
 }
 
 #[test]
-fn restricted_view_on_a_text_file_value_is_refused() {
+fn a_text_file_value_under_restricted_view_is_left_out() {
     let mut f = Fixture::new();
     page(&mut f, ZEBRA, Some(PUBLIC));
-    let v = file(&mut f, ZEBRA, "TXT", kb::TEXT_FILE_VALUE, RESTRICTED);
+    file(&mut f, ZEBRA, "TXT", kb::TEXT_FILE_VALUE, RESTRICTED);
 
-    assert_eq!(
-        refusal(&f),
-        vec![violation(
-            &v,
-            SubjectKind::Value,
-            kb::TEXT_FILE_VALUE,
-            Problem::RestrictedViewNotAllowed
-        )]
-    );
+    let lifted = lift(&f).unwrap();
+
+    assert_eq!(lifted.files.of(ZEBRA), Some([].as_slice()));
+    assert_eq!(lifted.left_out, LeftOut { resources: 0, values: 1 });
 }
 
 #[test]
-fn restricted_view_on_a_resource_is_refused() {
+fn a_resource_under_restricted_view_is_left_out() {
     let mut f = Fixture::new();
     page(&mut f, ZEBRA, Some(RESTRICTED));
+    page(&mut f, APPLE, Some(PUBLIC));
 
-    assert_eq!(
-        refusal(&f),
-        vec![violation(
-            ZEBRA,
-            SubjectKind::Resource,
-            &onto("Page"),
-            Problem::RestrictedViewNotAllowed
-        )]
-    );
+    let out = output(&f);
+
+    assert!(!out.contains(ZEBRA) && out.contains(APPLE), "{out}");
 }
 
 #[test]
@@ -248,19 +171,14 @@ fn a_selected_value_without_permissions_is_refused_as_missing_permissions() {
 }
 
 #[test]
-fn a_view_grant_to_known_users_alone_is_refused() {
+fn a_resource_viewable_by_known_users_alone_is_left_out() {
     let mut f = Fixture::new();
     page(&mut f, ZEBRA, Some("V knora-admin:KnownUser"));
+    page(&mut f, APPLE, Some(PUBLIC));
 
-    assert_eq!(
-        refusal(&f),
-        vec![violation(
-            ZEBRA,
-            SubjectKind::Resource,
-            &onto("Page"),
-            Problem::NotViewable
-        )]
-    );
+    let out = output(&f);
+
+    assert!(!out.contains(ZEBRA) && out.contains(APPLE), "{out}");
 }
 
 #[test]
@@ -301,15 +219,10 @@ fn a_link_value_owned_only_through_its_rdf_subject_is_checked() {
     f.add(&link, model::RDF_OBJECT, nn(APPLE));
     f.add(&link, kb::HAS_PERMISSIONS, plain(MEMBERS_ONLY));
 
-    assert_eq!(
-        refusal(&f),
-        vec![violation(
-            &link,
-            SubjectKind::Value,
-            kb::LINK_VALUE,
-            Problem::NotViewable
-        )]
-    );
+    let lifted = lift(&f).unwrap();
+
+    assert_eq!(lifted.left_out, LeftOut { resources: 0, values: 1 });
+    assert!(!output(&f).contains("hasBandTypeL"));
 }
 
 #[test]
@@ -392,7 +305,7 @@ fn a_value_of_a_deleted_resource_is_neither_checked_nor_written() {
 #[test]
 fn two_violations_in_one_dump_are_both_reported_sorted_by_subject() {
     let mut f = Fixture::new();
-    page(&mut f, ZEBRA, Some(MEMBERS_ONLY));
+    page(&mut f, ZEBRA, Some("V"));
     page(&mut f, APPLE, None);
 
     let violations = refusal(&f);
@@ -401,7 +314,7 @@ fn two_violations_in_one_dump_are_both_reported_sorted_by_subject() {
         violations,
         vec![
             violation(APPLE, SubjectKind::Resource, &onto("Page"), Problem::MissingPermissions),
-            violation(ZEBRA, SubjectKind::Resource, &onto("Page"), Problem::NotViewable),
+            violation(ZEBRA, SubjectKind::Resource, &onto("Page"), Problem::MalformedPermissions),
         ]
     );
     let text = LiftError::Refused { violations }.to_string();
@@ -411,7 +324,7 @@ fn two_violations_in_one_dump_are_both_reported_sorted_by_subject() {
 
 #[test]
 fn every_resource_and_representation_carries_one_access_right_and_unclassified() {
-    let out = output(&rich_fixture());
+    let out = lifted_bytes(&Path::new(PINNED).join("rich/dump"));
 
     let count = |subject: &str, predicate: &str| {
         out.lines()
@@ -436,7 +349,8 @@ fn every_resource_and_representation_carries_one_access_right_and_unclassified()
 
 #[test]
 fn lift_never_reads_admin_or_permission_graphs() {
-    let f = rich_fixture();
+    let mut f = Fixture::new();
+    page(&mut f, ZEBRA, Some(PUBLIC));
     let dir = TempDir::new();
     write_dump(&f, &dir);
     let rdf = dir.path().join("data").join("rdf");
@@ -445,25 +359,53 @@ fn lift_never_reads_admin_or_permission_graphs() {
     std::fs::write(rdf.join("admin.nq"), secret).unwrap();
     std::fs::write(rdf.join("permission.nq"), secret).unwrap();
 
-    let lifted = crate::lift(dir.path()).unwrap();
-
-    let mut bytes = Vec::new();
-    lifted.snapshot.write_to(&mut bytes).unwrap();
-    assert_eq!(String::from_utf8(bytes).unwrap(), output(&f));
+    assert_eq!(lifted_bytes(dir.path()), output(&f));
 }
 
 #[test]
-fn the_rich_fixture_lifts_to_the_pinned_golden_bytes() {
-    let golden = include_str!("../testdata/golden.nq");
+fn every_pinned_dump_lifts_to_its_golden_bytes() {
+    let mut cases = 0;
+    for case in std::fs::read_dir(PINNED).unwrap() {
+        let case = case.unwrap().path();
+        let golden = std::fs::read_to_string(case.join("golden.nq")).unwrap();
 
-    let out = output(&rich_fixture());
+        let out = lifted_bytes(&case.join("dump"));
 
-    assert!(
-        out == golden,
-        "the lift's output changed: raise TRANSFORMATION_VERSION (now {}) and replace testdata/golden.nq \
-         with the output below in the same commit\n{out}",
-        crate::TRANSFORMATION_VERSION
-    );
+        assert!(
+            out == golden,
+            "the lift's output changed: raise TRANSFORMATION_VERSION (now {}) and replace {}/golden.nq \
+             with the output below in the same commit\n{out}",
+            crate::TRANSFORMATION_VERSION,
+            case.display()
+        );
+        cases += 1;
+    }
+    assert!(cases > 0, "no pinned case found");
+}
+
+#[test]
+fn a_pinned_dump_with_its_lines_in_another_order_lifts_to_the_same_bytes() {
+    let case = Path::new(PINNED).join("rich");
+    let golden = std::fs::read_to_string(case.join("golden.nq")).unwrap();
+    type Reorder = fn(&mut Vec<&str>);
+    let reorders: [(&str, Reorder); 2] = [
+        ("reversed", |lines| lines.reverse()),
+        ("sorted", |lines| lines.sort_unstable()),
+    ];
+    for (what, reorder) in reorders {
+        let dir = TempDir::new();
+        let rdf = dir.path().join("data/rdf");
+        std::fs::create_dir_all(&rdf).unwrap();
+        for name in ["data.nq", "ontology-0.nq"] {
+            let original = std::fs::read_to_string(case.join("dump/data/rdf").join(name)).unwrap();
+            let mut lines: Vec<&str> = original.lines().collect();
+            reorder(&mut lines);
+            assert_ne!(lines, original.lines().collect::<Vec<_>>(), "{what} {name}");
+            std::fs::write(rdf.join(name), lines.join("\n") + "\n").unwrap();
+        }
+
+        assert!(lifted_bytes(dir.path()) == golden, "{what}");
+    }
 }
 
 // ---------------------------------------------------------------- the selected files

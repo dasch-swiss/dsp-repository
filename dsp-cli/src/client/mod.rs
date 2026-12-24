@@ -20,8 +20,8 @@ use sparql::SparqlResponse;
 use crate::diagnostic::Diagnostic;
 use crate::model::auth::LoginResponse;
 use crate::model::{
-    CreateDumpOutcome, DataModel, DataModelDetail, DataModelStructure, DumpTask, Project, ProjectDetail, ProjectRef,
-    ResourceDetail, ResourcePage, ResourceTypeDetail, Vocabulary, VocabularyTree,
+    CreateDumpOutcome, DataModel, DataModelDetail, DataModelStructure, DumpOptions, DumpTask, Project, ProjectDetail,
+    ProjectRef, ResourceDetail, ResourcePage, ResourceTypeDetail, Vocabulary, VocabularyTree,
 };
 
 /// The `DspClient` trait. Methods are added as commands need them.
@@ -49,21 +49,20 @@ pub trait DspClient {
     ///
     /// Returns a [`CreateDumpOutcome`]:
     /// - `Created(task)` — a fresh dump was triggered; `task.status` is `InProgress`.
-    /// - `Exists { id }` — the server reports an existing dump via a conflict response; `id` is the
-    ///   existing dump's server-assigned identifier, and the existing dump belongs to the same
-    ///   project that was requested. The action decides what to do with it (adopt / replace /
-    ///   error).
+    /// - `Exists { id }` — the server reports an existing dump (on a server that lists its dumps,
+    ///   always one that is being generated) via a conflict response; `id` is the existing dump's
+    ///   server-assigned identifier, and the existing dump belongs to the same project that was
+    ///   requested. The action decides what to do with it (adopt / replace / error).
     /// - `ExistsForOtherProject { id, project_iri }` — an existing dump belongs to a **different**
-    ///   project; the DSP-API holds one dump server-wide, and the slot is occupied by
-    ///   `project_iri`'s dump. The action must never silently use or destroy this dump on behalf of
-    ///   the requested project.
+    ///   project, `project_iri`. The action must never silently use or destroy this dump on behalf
+    ///   of the requested project.
     ///
     /// Other error conditions (auth, not-found, network) propagate as `Err(Diagnostic)`.
     fn create_project_dump(
         &self,
         server: &str,
         project_iri: &str,
-        skip_assets: bool,
+        options: DumpOptions,
         token: &str,
     ) -> Result<CreateDumpOutcome, Diagnostic>;
 
@@ -81,6 +80,17 @@ pub trait DspClient {
         dump_id: &str,
         token: &str,
     ) -> Result<DumpTask, Diagnostic>;
+
+    /// The dumps of the project identified by `project_iri`, newest first and in every status.
+    ///
+    /// `None` means that the server cannot list its dumps, which is a server that holds one dump
+    /// at a time. Every other failure is an `Err`.
+    fn find_project_dumps(
+        &self,
+        server: &str,
+        project_iri: &str,
+        token: &str,
+    ) -> Result<Option<Vec<DumpTask>>, Diagnostic>;
 
     /// Stream the completed dump archive into `dest`.
     ///

@@ -1,0 +1,71 @@
+<http://rdfh.ch/0803/ZEBRA> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.knora.org/ontology/0803/incunabula#Page> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA> <http://www.w3.org/2000/01/rdf-schema#label> "p" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA> <http://www.knora.org/ontology/knora-base#isDeleted> "false"^^<http://www.w3.org/2001/XMLSchema#boolean> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA> <http://www.knora.org/ontology/knora-base#hasPermissions> "CR knora-admin:Creator|M knora-admin:ProjectMember|V knora-admin:KnownUser,knora-admin:UnknownUser" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/APPLE> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.knora.org/ontology/0803/incunabula#Book> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/APPLE> <http://www.w3.org/2000/01/rdf-schema#label> "Narrenschiff" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/APPLE> <http://www.knora.org/ontology/knora-base#isDeleted> "false"^^<http://www.w3.org/2001/XMLSchema#boolean> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/APPLE> <http://www.knora.org/ontology/knora-base#hasPermissions> "V knora-admin:UnknownUser" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA> <http://www.knora.org/ontology/0803/incunabula#hasDescription> <http://rdfh.ch/0803/ZEBRA/values/TEXT2> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/TEXT2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.knora.org/ontology/knora-base#TextValue> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/TEXT2> <http://www.knora.org/ontology/knora-base#valueHasUUID> "TEXT2" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/TEXT2> <http://www.knora.org/ontology/knora-base#valueHasString> "TEXT2" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/TEXT2> <http://www.knora.org/ontology/knora-base#hasPermissions> "CR knora-admin:Creator|M knora-admin:ProjectMember|V knora-admin:KnownUser,knora-admin:UnknownUser" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA> <http://www.knora.org/ontology/0803/incunabula#hasDescription> <http://rdfh.ch/0803/ZEBRA/values/TEXT1> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/TEXT1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.knora.org/ontology/knora-base#TextValue> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/TEXT1> <http://www.knora.org/ontology/knora-base#valueHasUUID> "TEXT1" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/TEXT1> <http://www.knora.org/ontology/knora-base#valueHasString> "TEXT1" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/TEXT1> <http://www.knora.org/ontology/knora-base#hasPermissions> "CR knora-admin:Creator|V knora-admin:ProjectMember" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/TEXT2> <http://www.knora.org/ontology/knora-base#previousValue> <http://rdfh.ch/0803/ZEBRA/values/TEXT1> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/TEXT2> <http://www.knora.org/ontology/knora-base#valueHasStandoff> <http://rdfh.ch/0803/ZEBRA/values/TEXT2/standoff/1> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/TEXT2> <http://www.knora.org/ontology/knora-base#valueHasMapping> <http://rdfh.ch/standoff/mappings/StandardMapping> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/TEXT2/standoff/1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.knora.org/ontology/standoff#StandoffRootTag> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/TEXT1> <http://www.knora.org/ontology/knora-base#valueHasStandoff> <http://rdfh.ch/0803/ZEBRA/values/TEXT1/standoff/1> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/TEXT1> <http://www.knora.org/ontology/knora-base#valueHasMapping> <http://rdfh.ch/standoff/mappings/StandardMapping> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/TEXT1/standoff/1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.knora.org/ontology/standoff#StandoffRootTag> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/TEXT2> <http://www.knora.org/ontology/knora-base#valueHasXml> "<text><p>TEXT2</p></text>" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA> <http://www.knora.org/ontology/0803/incunabula#hasDescription> <http://rdfh.ch/0803/ZEBRA/values/GONE> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/GONE> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.knora.org/ontology/knora-base#TextValue> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/GONE> <http://www.knora.org/ontology/knora-base#valueHasUUID> "GONE" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/GONE> <http://www.knora.org/ontology/knora-base#valueHasString> "GONE" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/GONE> <http://www.knora.org/ontology/knora-base#hasPermissions> "CR knora-admin:Creator|V knora-admin:ProjectMember" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/GONE> <http://www.knora.org/ontology/knora-base#isDeleted> "true"^^<http://www.w3.org/2001/XMLSchema#boolean> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA> <http://www.knora.org/ontology/knora-base#hasStillImageFileValue> <http://rdfh.ch/0803/ZEBRA/values/IMAGE> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/IMAGE> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.knora.org/ontology/knora-base#StillImageFileValue> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/IMAGE> <http://www.knora.org/ontology/knora-base#valueHasUUID> "IMAGE" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/IMAGE> <http://www.knora.org/ontology/knora-base#internalFilename> "IMAGE.jp2" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/IMAGE> <http://www.knora.org/ontology/knora-base#dimX> "10"^^<http://www.w3.org/2001/XMLSchema#integer> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/IMAGE> <http://www.knora.org/ontology/knora-base#dimY> "10"^^<http://www.w3.org/2001/XMLSchema#integer> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/IMAGE> <http://www.knora.org/ontology/knora-base#hasPermissions> "CR knora-admin:Creator|RV knora-admin:UnknownUser" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA> <http://www.knora.org/ontology/0803/incunabula#hasSeqnum> <http://rdfh.ch/0803/ZEBRA/values/SEQ> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/SEQ> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.knora.org/ontology/knora-base#IntValue> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/SEQ> <http://www.knora.org/ontology/knora-base#valueHasUUID> "SEQ" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/SEQ> <http://www.knora.org/ontology/knora-base#valueHasInteger> "7"^^<http://www.w3.org/2001/XMLSchema#integer> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/SEQ> <http://www.knora.org/ontology/knora-base#hasPermissions> "CR knora-admin:Creator|M knora-admin:ProjectMember|V knora-admin:KnownUser,knora-admin:UnknownUser" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA> <http://www.knora.org/ontology/0803/incunabula#isPartOfBook> <http://rdfh.ch/0803/APPLE> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA> <http://www.knora.org/ontology/0803/incunabula#isPartOfBookValue> <http://rdfh.ch/0803/ZEBRA/values/PART> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/PART> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.knora.org/ontology/knora-base#LinkValue> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/PART> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> <http://rdfh.ch/0803/ZEBRA> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/PART> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://www.knora.org/ontology/0803/incunabula#isPartOfBook> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/PART> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> <http://rdfh.ch/0803/APPLE> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/PART> <http://www.knora.org/ontology/knora-base#hasPermissions> "CR knora-admin:Creator|M knora-admin:ProjectMember|V knora-admin:KnownUser,knora-admin:UnknownUser" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA> <http://www.knora.org/ontology/0803/incunabula#hasBandTypeL> <http://rdfh.ch/0803/APPLE> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA> <http://www.knora.org/ontology/0803/incunabula#hasBandTypeLValue> <http://rdfh.ch/0803/ZEBRA/values/LINK> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/LINK> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.knora.org/ontology/knora-base#LinkValue> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/LINK> <http://www.w3.org/1999/02/22-rdf-syntax-ns#subject> <http://rdfh.ch/0803/ZEBRA> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/LINK> <http://www.w3.org/1999/02/22-rdf-syntax-ns#predicate> <http://www.knora.org/ontology/0803/incunabula#hasBandTypeL> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/LINK> <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> <http://rdfh.ch/0803/APPLE> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/ZEBRA/values/LINK> <http://www.knora.org/ontology/knora-base#hasPermissions> "CR knora-admin:Creator|M knora-admin:ProjectMember|V knora-admin:KnownUser,knora-admin:UnknownUser" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/lists/0803/ROOT> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.knora.org/ontology/knora-base#ListNode> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/lists/0803/ROOT> <http://www.knora.org/ontology/knora-base#isRootNode> "true"^^<http://www.w3.org/2001/XMLSchema#boolean> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/lists/0803/ROOT> <http://www.w3.org/2000/01/rdf-schema#label> "Bandtypen" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/MANGO> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.knora.org/ontology/0803/incunabula#Page> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/MANGO> <http://www.w3.org/2000/01/rdf-schema#label> "p" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/MANGO> <http://www.knora.org/ontology/knora-base#isDeleted> "false"^^<http://www.w3.org/2001/XMLSchema#boolean> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/MANGO> <http://www.knora.org/ontology/knora-base#hasPermissions> "CR knora-admin:Creator|V knora-admin:ProjectMember" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/MANGO> <http://www.knora.org/ontology/knora-base#isDeleted> "true"^^<http://www.w3.org/2001/XMLSchema#boolean> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/MANGO> <http://www.knora.org/ontology/0803/incunabula#hasDescription> <http://rdfh.ch/0803/MANGO/values/OFDELETED> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/MANGO/values/OFDELETED> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.knora.org/ontology/knora-base#TextValue> <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/MANGO/values/OFDELETED> <http://www.knora.org/ontology/knora-base#valueHasUUID> "OFDELETED" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/MANGO/values/OFDELETED> <http://www.knora.org/ontology/knora-base#valueHasString> "OFDELETED" <http://www.knora.org/data/0803/incunabula> .
+<http://rdfh.ch/0803/MANGO/values/OFDELETED> <http://www.knora.org/ontology/knora-base#hasPermissions> "CR knora-admin:Creator|V knora-admin:ProjectMember" <http://www.knora.org/data/0803/incunabula> .

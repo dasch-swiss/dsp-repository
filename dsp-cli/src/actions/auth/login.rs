@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use chrono::Utc;
+use jiff::Timestamp;
 
 use crate::actions::auth_state::read_auth_state;
 use crate::cli::LoginArgs;
@@ -112,7 +112,7 @@ fn run_impl(
     let entry = ServerEntry {
         token: response.token.clone(),
         user: Some(response.user.clone()),
-        acquired_at: Some(Utc::now()),
+        acquired_at: Some(Timestamp::now()),
         expires_at: response.expires_at,
     };
 
@@ -151,7 +151,7 @@ fn run_impl(
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeZone, Utc};
+    use jiff::Timestamp;
     use tempfile::TempDir;
 
     use super::{PasswordSource, resolve_password, run_impl};
@@ -170,7 +170,7 @@ mod tests {
     }
 
     impl MockDspClient {
-        fn ok(token: &str, user: &str, expires_at: Option<chrono::DateTime<Utc>>) -> Self {
+        fn ok(token: &str, user: &str, expires_at: Option<Timestamp>) -> Self {
             Self {
                 result: Ok(LoginResponse { token: token.to_string(), user: user.to_string(), expires_at }),
             }
@@ -194,7 +194,7 @@ mod tests {
             &self,
             _server: &str,
             _project_iri: &str,
-            _skip_assets: bool,
+            _options: crate::model::DumpOptions,
             _token: &str,
         ) -> Result<crate::model::CreateDumpOutcome, Diagnostic> {
             unimplemented!("create_project_dump not used by login tests")
@@ -219,6 +219,15 @@ mod tests {
             _dest: &mut dyn std::io::Write,
         ) -> Result<u64, Diagnostic> {
             unimplemented!("download_project_dump not used by login tests")
+        }
+
+        fn find_project_dumps(
+            &self,
+            _server: &str,
+            _project_iri: &str,
+            _token: &str,
+        ) -> Result<Option<Vec<crate::model::DumpTask>>, Diagnostic> {
+            unimplemented!("find_project_dumps not used by these tests")
         }
 
         fn delete_project_dump(
@@ -511,8 +520,8 @@ mod tests {
 
     // ── helpers ───────────────────────────────────────────────────────────────
 
-    fn fixed_expires() -> chrono::DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 6, 25, 12, 34, 56).unwrap()
+    fn fixed_expires() -> Timestamp {
+        "2026-06-25T12:34:56Z".parse().unwrap()
     }
 
     fn make_args(server: &str) -> (LoginArgs, Config) {
@@ -551,7 +560,7 @@ mod tests {
         assert_eq!(loaded.expires_at("https://api.test.dasch.swiss"), Some(fixed_expires()));
         assert!(
             loaded.acquired_at("https://api.test.dasch.swiss").is_some(),
-            "acquired_at should be set to Some(Utc::now()) after login"
+            "acquired_at should be set to Some(Timestamp::now()) after login"
         );
     }
 

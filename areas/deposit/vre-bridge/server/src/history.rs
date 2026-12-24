@@ -12,14 +12,14 @@ use tracing::{error, info, warn};
 use vre_bridge_core::{AllowlistEntry, Delta, Outcome, ServerId};
 use vre_bridge_ports::Principal;
 use vre_bridge_store::history::{
-    End, Event, EventKey, EventSizes, History, HistoryError, Kind, OverrideDetail, Trigger,
+    End, Event, EventKey, EventSizes, History, HistoryError, Kind, LeftOut, OverrideDetail, Trigger,
 };
 use vre_bridge_store::Online;
 
 use crate::bridge::Active;
 use crate::nightly::NO_PROJECT;
 use crate::withhold::withheld;
-use crate::{RefreshReport, RefreshSizes, Report};
+use crate::{LeftOutCount, LeftOutOf, RefreshReport, RefreshSizes, Report};
 
 /// Whether the bridge keeps a history, and its handle when it does.
 #[derive(Debug, Clone)]
@@ -74,6 +74,17 @@ pub(crate) struct HistoryReport(pub(crate) History);
 
 impl Report for HistoryReport {
     fn refresh(&self, r: &RefreshReport) {
+        if let Some(LeftOutCount { of: LeftOutOf::Generation(generation), left_out }) = &r.left_out {
+            self.0.set_left_out(LeftOut {
+                project: r.project.clone(),
+                generation: generation.as_str().to_owned(),
+                resources: left_out.resources as u64,
+                values: left_out.values as u64,
+            });
+        }
+        if matches!(r.outcome, Outcome::Removed | Outcome::Empty) {
+            self.0.forget_left_out(&r.project);
+        }
         let outcome = (r.outcome != Outcome::Removed).then(|| r.outcome.as_str().to_owned());
         let reason = r.outcome.reason().map(str::to_owned);
         let kind = match (r.outcome, &r.server) {
@@ -271,7 +282,7 @@ impl Active {
         };
         history.prune(self.clock.now());
         history.close_interrupted(self.built_at);
-        let read = crate::refresh::spawn_blocking(move || {
+        let read = crate::withhold::spawn_blocking(move || {
             // The writer thread closes the open rows; read only once it has, or an interrupted
             // refresh would leave the outcome before it seeded.
             if !history.flush(crate::bridge::FLUSH_BOUND) {

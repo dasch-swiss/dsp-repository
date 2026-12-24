@@ -345,10 +345,10 @@ are raw in the read model and escaped where they are written.
 ### The image pane
 
 The reading screen puts the pane beside the text:
-`div.reading-body { (drawer) div.datei-reading-split { div.edition
-aside.datei-image-pane } }`, the aside named by the viewer's label and
-`data-ignore`. A view without a pane keeps `div.reading-body { (drawer)
-div.edition }`. Text and pane share the free width 1:1 above their
+`div.reading-body { (drawer) div.datei-reading-split {
+section.reading-text { div.edition } aside.datei-image-pane } }`, the aside
+named by the viewer's label and `data-ignore`. A view without a pane keeps
+`div.reading-body { (drawer) section.reading-text { div.edition } }`. Text and pane share the free width 1:1 above their
 minimum widths, the chrome tokens `text-min-width` (`30rem`) and
 `image-pane-min-width` (`20rem`); a page-width view's text stops at
 `page-measure` and the rest goes to the pane. When both minimums do not

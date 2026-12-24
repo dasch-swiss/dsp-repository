@@ -8,7 +8,7 @@
 
 use std::io::{self, Write};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use crate::diagnostic::Diagnostic;
 use crate::model::{DataModelDetail, DataModelStructure, ProjectDetail, VocabularyDetail};
@@ -33,13 +33,13 @@ use crate::util::text::{html_to_text, strip_control_chars};
 /// Note: this helper returns an empty string for `None`; callers that need
 /// "expiry unknown" (e.g. the `AuthenticatedViaEnv` arm) must handle `None`
 /// themselves.
-fn format_expiry_clause(expires_at: Option<DateTime<Utc>>, expired: bool) -> String {
+fn format_expiry_clause(expires_at: Option<Timestamp>, expired: bool) -> String {
     match expires_at {
         Some(exp) if expired => {
-            format!(" Token expired {}.", exp.format("%Y-%m-%d %H:%M UTC"))
+            format!(" Token expired {}.", exp.strftime("%Y-%m-%d %H:%M UTC"))
         }
         Some(exp) => {
-            format!(" Token expires {}.", exp.format("%Y-%m-%d %H:%M UTC"))
+            format!(" Token expires {}.", exp.strftime("%Y-%m-%d %H:%M UTC"))
         }
         None => String::new(),
     }
@@ -86,7 +86,7 @@ impl Renderer for ProseRenderer {
                 "Logged in to {} as {}. Token expires {}.",
                 outcome.server,
                 outcome.user,
-                exp.format("%Y-%m-%d %H:%M UTC"),
+                exp.strftime("%Y-%m-%d %H:%M UTC"),
             )?,
             None => writeln!(self.out, "Logged in to {} as {}.", outcome.server, outcome.user,)?,
         }
@@ -126,7 +126,7 @@ impl Renderer for ProseRenderer {
     fn auth_set_token(&mut self, outcome: &AuthSetTokenOutcome, _meta: &MetaContext) -> Result<(), Diagnostic> {
         let user_clause = outcome.user.as_deref().map(|u| format!(" as {u}")).unwrap_or_default();
         let expiry_clause = match outcome.expires_at {
-            Some(exp) => format!(" Token expires {}.", exp.format("%Y-%m-%d %H:%M UTC")),
+            Some(exp) => format!(" Token expires {}.", exp.strftime("%Y-%m-%d %H:%M UTC")),
             None => String::new(),
         };
         writeln!(
@@ -145,12 +145,18 @@ impl Renderer for ProseRenderer {
                 Some(ts) => writeln!(
                     self.out,
                     "Downloaded existing dump (created {}).",
-                    ts.format("%Y-%m-%d %H:%M UTC"),
+                    ts.strftime("%Y-%m-%d %H:%M UTC"),
                 )?,
                 None => writeln!(self.out, "Downloaded existing dump.")?,
             }
         }
         writeln!(self.out, "Wrote {} ({} bytes).", outcome.path.display(), outcome.bytes,)?;
+        if outcome.includes_admin {
+            writeln!(
+                self.out,
+                "It contains admin data: names, email addresses and password hashes of the project's users."
+            )?;
+        }
         if outcome.cleaned_up {
             writeln!(self.out, "Cleaned up the server-side dump.")?;
         }

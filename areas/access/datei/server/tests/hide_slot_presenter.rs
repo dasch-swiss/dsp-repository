@@ -212,9 +212,9 @@ async fn every_hideable_slot_has_a_button_and_each_toggles_only_itself() {
             r#"<button class="slot-toggle" type="submit" name="hide-slot" value="links" aria-pressed="true">Links</button>"#,
             r#"<button class="slot-toggle" type="submit" name="hide-slot" value="side" aria-pressed="true">side</button>"#,
             r#"</form></div><div class="nav-units">"#,
-            r#"<a class="navlink" href="/0001/chapters/chunk/0" title="Previous" aria-label="Previous">←</a>"#,
+            r#"<a class="navlink" href="/0001/chapters/chunk/0" title="Previous" aria-keyshortcuts="ArrowLeft" aria-label="Previous">←</a>"#,
             r#"<span class="navpos">Chunk 2</span>"#,
-            r#"<a class="navlink" href="/0001/chapters/chunk/2" title="Next" aria-label="Next">→</a>"#,
+            r#"<a class="navlink" href="/0001/chapters/chunk/2" title="Next" aria-keyshortcuts="ArrowRight" aria-label="Next">→</a>"#,
             r#"</div><div class="nav-choices"></div><div class="nav-info"></div></nav>"#,
         )
     );
@@ -285,9 +285,9 @@ async fn a_view_without_a_hideable_item_has_the_plain_navigation() {
         nav(&body),
         concat!(
             r#"<nav class="chunknav"><div class="nav-show"></div><div class="nav-units">"#,
-            r#"<a class="navlink" href="/0001/driven?w=W1" title="Previous" aria-label="Previous">←</a>"#,
+            r#"<a class="navlink" href="/0001/driven?w=W1" title="Previous" aria-keyshortcuts="ArrowLeft" aria-label="Previous">←</a>"#,
             r#"<span class="navpos">Window W2</span>"#,
-            r#"<a class="navlink" href="/0001/driven?w=W3" title="Next" aria-label="Next">→</a>"#,
+            r#"<a class="navlink" href="/0001/driven?w=W3" title="Next" aria-keyshortcuts="ArrowRight" aria-label="Next">→</a>"#,
             r#"</div><div class="nav-choices"></div><div class="nav-info"></div></nav>"#,
         )
     );
@@ -506,7 +506,7 @@ async fn a_popover_opens_with_its_buttons_label_and_a_close_button() {
     set_popover_slots(&assets, r#"["links"]"#);
     let (_, body) = get(&assets, "/0001/chapters/chunk/1").await;
     assert!(body.contains(
-        r#"<div popover id="slot-popover-links" class="datei-popover" role="dialog" aria-labelledby="slot-popover-links-label"><div class="datei-popover-head"><span class="datei-popover-label" id="slot-popover-links-label">Links</span><button type="button" class="datei-popover-close" popovertarget="slot-popover-links" popovertargetaction="hide" aria-label="Close"><span aria-hidden="true">×</span></button></div>"#
+        r#"<div popover id="slot-popover-links" class="datei-popover" role="dialog" aria-labelledby="slot-popover-links-label" tabindex="-1"><div class="datei-popover-head"><span class="datei-popover-label" id="slot-popover-links-label">Links</span><button type="button" class="datei-popover-close" popovertarget="slot-popover-links" popovertargetaction="hide" aria-label="Close"><span aria-hidden="true">×</span></button></div>"#
     ));
 }
 

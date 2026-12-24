@@ -56,7 +56,9 @@ rust_test(
     crate = ":vre_bridge_server_test_support",
     proc_macro_deps = ["@crates//:async-trait"],
     deps = [
+        "//areas/deposit/vre-bridge/lift:left_out_fixture",
         "@crates//:opentelemetry_sdk",
+        "@crates//:rusqlite",
         "@crates//:rustls",
         "@crates//:serde_json",
         "@crates//:tower",

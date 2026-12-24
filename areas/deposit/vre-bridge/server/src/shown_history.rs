@@ -23,6 +23,7 @@ enum ShownBy {
     RemovedAccount,
     NameUnavailable,
     NightlyRun,
+    BridgeStart,
     Operator,
     Nobody,
 }
@@ -40,6 +41,7 @@ impl ShownEntry {
                 ShownBy::RemovedAccount => By::RemovedAccount,
                 ShownBy::NameUnavailable => By::NameUnavailable,
                 ShownBy::NightlyRun => By::NightlyRun,
+                ShownBy::BridgeStart => By::BridgeStart,
                 ShownBy::Operator => By::Operator,
                 ShownBy::Nobody => By::Nobody,
             },
@@ -99,6 +101,7 @@ pub(crate) async fn shown(directory: &dyn Directory, events: Vec<Event>) -> Vec<
         .map(|event| {
             let by = match (event.trigger, &event.account_id) {
                 (Some(Trigger::Nightly), _) => ShownBy::NightlyRun,
+                (Some(Trigger::Start), _) => ShownBy::BridgeStart,
                 (Some(Trigger::Operator), _) => ShownBy::Operator,
                 (Some(Trigger::Page), Some(id)) => match &names {
                     None => ShownBy::NameUnavailable,
@@ -125,6 +128,7 @@ fn what(event: &Event) -> Option<What<'_>> {
         (Kind::Refresh, false, _) => What::RefreshRunning,
         (Kind::Refresh, true, Some("refreshed")) => What::Refreshed,
         (Kind::Refresh, true, Some("unchanged")) => What::Unchanged,
+        (Kind::Refresh, true, Some("empty")) => What::Empty,
         (Kind::Refresh, true, Some("failed")) => What::RefreshFailed(reason),
         (Kind::Refresh, true, Some("refused")) => What::RefreshRefused(reason),
         (Kind::Refresh, true, Some("interrupted")) => What::RefreshInterrupted { restart },
@@ -182,6 +186,14 @@ mod tests {
             (Kind::Refresh, false, None, None, "Refresh running", false),
             (Kind::Refresh, true, Some("refreshed"), None, "Refreshed", false),
             (Kind::Refresh, true, Some("unchanged"), None, "Unchanged", false),
+            (
+                Kind::Refresh,
+                true,
+                Some("empty"),
+                None,
+                "Empty: nothing in the project is public",
+                false,
+            ),
             (
                 Kind::Refresh,
                 true,
@@ -260,13 +272,15 @@ mod tests {
 
         let refused = RefusalReason::ALL.map(Outcome::Refused);
         let failed = FailureReason::ALL.map(Outcome::Failed);
-        let all = [Outcome::Unchanged, Outcome::Refreshed, Outcome::Removed]
+        let all = [Outcome::Unchanged, Outcome::Refreshed, Outcome::Empty, Outcome::Removed]
             .into_iter()
             .chain(refused)
             .chain(failed);
         for outcome in all {
             let from_a_refresh = match outcome {
-                Outcome::Unchanged | Outcome::Refreshed | Outcome::Refused(_) | Outcome::Failed(_) => true,
+                Outcome::Unchanged | Outcome::Refreshed | Outcome::Empty | Outcome::Refused(_) | Outcome::Failed(_) => {
+                    true
+                }
                 // A removal is a `withdrawn` row, not a refresh's outcome.
                 Outcome::Removed => false,
             };
@@ -304,7 +318,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_by_is_the_members_name_a_removed_account_the_nightly_run_or_the_operator() {
+    async fn test_by_is_the_members_name_a_removed_account_the_nightly_run_the_start_or_the_operator() {
         let directory = FakeDirectory::new().with_account("account-lea", "Lea Meier");
         let rows = shown(
             &directory,
@@ -312,6 +326,7 @@ mod tests {
                 by(Some(Trigger::Page), Some("account-lea")),
                 by(Some(Trigger::Page), Some("account-gone")),
                 by(Some(Trigger::Nightly), None),
+                by(Some(Trigger::Start), None),
                 by(Some(Trigger::Operator), None),
                 by(None, None),
             ],
@@ -323,6 +338,7 @@ mod tests {
                 By::Member("Lea Meier"),
                 By::RemovedAccount,
                 By::NightlyRun,
+                By::BridgeStart,
                 By::Operator,
                 By::Nobody
             ]

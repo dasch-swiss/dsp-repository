@@ -3,6 +3,8 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering::SeqCst;
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 
 use async_trait::async_trait;
@@ -180,10 +182,25 @@ impl Dirs {
     /// Writes a token naming `generation`, and that generation's directory in both subtrees,
     /// into the subtree at `root`.
     pub(crate) fn seed(&self, root: &Path, shortcode: &str, generation: &str) {
+        self.seed_with(root, shortcode, generation, |_| {});
+    }
+
+    pub(crate) fn seed_matching(&self, shortcode: &str, generation: &str) {
+        self.seed(self.sync.path(), shortcode, generation);
+        self.seed(self.media.path(), shortcode, generation);
+    }
+
+    pub(crate) fn seed_with(
+        &self,
+        root: &Path,
+        shortcode: &str,
+        generation: &str,
+        change: impl FnOnce(&mut Provenance),
+    ) {
         for subtree in [self.sync.path(), self.media.path()] {
             std::fs::create_dir_all(subtree.join(shortcode).join(generation)).unwrap();
         }
-        let token = ReadyToken {
+        let mut token = ReadyToken {
             provenance: Provenance {
                 generation: Generation::parse(generation).unwrap(),
                 as_of: "2026-11-19T01:00:00Z".to_owned(),
@@ -194,6 +211,7 @@ impl Dirs {
             },
             previous_generation: None,
         };
+        change(&mut token.provenance);
         std::fs::write(root.join(shortcode).join(TOKEN_FILE), token.to_bytes()).unwrap();
     }
 
@@ -245,6 +263,7 @@ pub(crate) enum Plays {
     Busy,
     /// The export completes with this dump zip.
     Dump(Vec<u8>),
+    BusyThenDump(AtomicUsize, Vec<u8>),
 }
 
 impl Plays {
@@ -307,6 +326,8 @@ pub(crate) struct FakeVre {
     clock: Arc<FakeClock>,
     plays: BTreeMap<String, Plays>,
     lookup_takes: BTreeMap<String, TimeDelta>,
+    changed: usize,
+    file: Option<&'static str>,
     calls: Mutex<Vec<Call>>,
 }
 
@@ -316,6 +337,8 @@ impl FakeVre {
             clock,
             plays: BTreeMap::new(),
             lookup_takes: BTreeMap::new(),
+            changed: 1,
+            file: None,
             calls: Mutex::default(),
         }
     }
@@ -328,6 +351,16 @@ impl FakeVre {
     /// Each lookup of the project moves the clock forward by `by`.
     pub(crate) fn lookup_takes(mut self, shortcode: &str, by: TimeDelta) -> Self {
         self.lookup_takes.insert(shortcode.to_owned(), by);
+        self
+    }
+
+    pub(crate) fn without_changes(mut self) -> Self {
+        self.changed = 0;
+        self
+    }
+
+    pub(crate) fn serves_files(mut self, content: &'static str) -> Self {
+        self.file = Some(content);
         self
     }
 
@@ -371,14 +404,14 @@ impl Vre for FakeVre {
                 check();
                 Err(unavailable("lookup"))
             }
-            Some(Plays::Busy | Plays::Dump(_)) => Ok(format!("{IRI_PREFIX}{sc}")),
+            Some(Plays::Busy | Plays::Dump(_) | Plays::BusyThenDump(..)) => Ok(format!("{IRI_PREFIX}{sc}")),
             Some(Plays::Fails) | None => Err(unavailable("lookup")),
         }
     }
 
     async fn changes(&self, _server: &ServerId, iri: &str, _cutoff: DateTime<Utc>) -> Result<Changes, ClientError> {
         self.record("changes", shortcode(iri));
-        Ok(Changes { as_of: FAKE_AS_OF.to_owned(), count: 1 })
+        Ok(Changes { as_of: FAKE_AS_OF.to_owned(), count: self.changed })
     }
 
     async fn export(&self, _server: &ServerId, iri: &str) -> Result<ExportTrigger, ClientError> {
@@ -386,6 +419,9 @@ impl Vre for FakeVre {
         self.record("export", sc);
         match self.plays.get(sc) {
             Some(Plays::Busy) => Ok(ExportTrigger::Busy),
+            Some(Plays::BusyThenDump(left, _)) if left.fetch_update(SeqCst, SeqCst, |n| n.checked_sub(1)).is_ok() => {
+                Ok(ExportTrigger::Busy)
+            }
             _ => Ok(ExportTrigger::Started { id: sc.to_owned() }),
         }
     }
@@ -409,7 +445,7 @@ impl Vre for FakeVre {
     ) -> Result<DumpZip, ClientError> {
         let sc = shortcode(iri);
         self.record("download", sc);
-        let Some(Plays::Dump(zip)) = self.plays.get(sc) else {
+        let Some(Plays::Dump(zip) | Plays::BusyThenDump(_, zip)) = self.plays.get(sc) else {
             return Err(unavailable("download"));
         };
         let path = work.path().join("dump.zip");
@@ -426,9 +462,13 @@ impl Vre for FakeVre {
         &self,
         _server: &ServerId,
         _url: &str,
-        _into: &Path,
+        into: &Path,
         _max_bytes: u64,
     ) -> Result<u64, FileError> {
-        Err(FileError::Failed(unavailable("file")))
+        let Some(content) = self.file else {
+            return Err(FileError::Failed(unavailable("file")));
+        };
+        std::fs::write(into, content).unwrap();
+        Ok(content.len() as u64)
     }
 }

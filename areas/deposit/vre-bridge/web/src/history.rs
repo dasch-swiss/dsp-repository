@@ -112,6 +112,7 @@ pub struct Entry<'a> {
 pub enum What<'a> {
     Refreshed,
     Unchanged,
+    Empty,
     RefreshFailed(Option<&'a str>),
     RefreshRefused(Option<&'a str>),
     /// A refresh a member started, not ended yet.
@@ -161,6 +162,7 @@ pub enum By<'a> {
     /// The directory could not be asked.
     NameUnavailable,
     NightlyRun,
+    BridgeStart,
     Operator,
     /// The row names no one.
     Nobody,
@@ -168,7 +170,10 @@ pub enum By<'a> {
 
 /// A reason word as text: `public-guard` reads "public guard".
 pub(crate) fn reason_words(reason: &str) -> String {
-    reason.replace(['-', '_'], " ")
+    match reason {
+        "no-space" | "no_space" => "not enough free space".to_owned(),
+        _ => reason.replace(['-', '_'], " "),
+    }
 }
 
 fn with_reason(what: &str, reason: Option<&str>) -> String {
@@ -192,12 +197,12 @@ impl What<'_> {
         match self {
             Self::Refreshed => "Refreshed".to_owned(),
             Self::Unchanged => "Unchanged".to_owned(),
+            Self::Empty => "Empty: nothing in the project is public".to_owned(),
             Self::RefreshFailed(reason) => with_reason("Refresh failed", reason),
             Self::RefreshRefused(reason) => with_reason("Refresh refused", reason),
             Self::RefreshRunning => "Refresh running".to_owned(),
             Self::RefreshInterrupted { restart } => interrupted("Refresh", restart),
             Self::RefreshNotStarted(Some("not_allowlisted")) => "Refresh not started: not on the allowlist".to_owned(),
-            Self::RefreshNotStarted(Some("no_space")) => "Refresh not started: not enough free space".to_owned(),
             Self::RefreshNotStarted(reason) => with_reason("Refresh not started", reason),
             Self::Withdrawn => "Removed from the Access Area".to_owned(),
             Self::RemovalFailed(reason) => with_reason("Removal failed", reason),
@@ -290,6 +295,7 @@ fn by_cell(by: By<'_>) -> Markup {
         By::RemovedAccount => "A removed account",
         By::NameUnavailable => "Name unavailable",
         By::NightlyRun => "Nightly run",
+        By::BridgeStart => "Bridge start",
         By::Operator => "Operator",
         By::Nobody => return none_cell(),
     };
@@ -325,6 +331,16 @@ mod tests {
             (What::Unchanged, "Unchanged", false),
             (What::RefreshFailed(Some("unreachable")), "Refresh failed: unreachable", true),
             (What::RefreshFailed(None), "Refresh failed", true),
+            (
+                What::RefreshFailed(Some("no-space")),
+                "Refresh failed: not enough free space",
+                true,
+            ),
+            (
+                What::RefreshFailed(Some("files-too-large")),
+                "Refresh failed: files too large",
+                true,
+            ),
             (
                 What::RefreshRefused(Some("public-guard")),
                 "Refresh refused: public guard",
@@ -436,6 +452,7 @@ mod tests {
             (By::RemovedAccount, "A removed account"),
             (By::NameUnavailable, "Name unavailable"),
             (By::NightlyRun, "Nightly run"),
+            (By::BridgeStart, "Bridge start"),
             (By::Operator, "Operator"),
         ] {
             let out = entries_table("History", &[entry(What::Refreshed, by)]).into_string();

@@ -57,10 +57,13 @@ in both places.
 
 - **While iterating**: `bazel test //areas/access/cpe/...`, or one crate's package.
 - **`just validate-cpe`**: after changing a project folder, its shipped inputs or its stand-in.
-- **`just test-e2e-cpe`**: the Playwright suite in `web-e2e-tests/`, on Incunabula, axe included,
+- **`just test-e2e-cpe`**: the Playwright suite in `web-e2e-tests/`, axe included,
   against a release build (several minutes the first time). `just test-a11y-cpe` runs axe alone;
-  `a11y-cpe.yml` runs the suite in CI. It aborts requests to other origins and runs with reduced motion. Incunabula has
-  no facet panel and no search bar, so those components are covered by snapshots only.
+  `a11y-cpe.yml` runs the suite in CI. It aborts requests to other origins and runs with reduced motion. Most specs run
+  on Incunabula, which has no facet panel and no search bar. The specs in `tests/kites/` cover those on `kites`, a
+  synthetic project a second server serves from `web-e2e-tests/fixtures/`: its config is
+  `fixtures/media/0001/<generation>/config.kdl`, and `fixtures/snapshot.mjs` writes its archive snapshot when the suite
+  starts. A case the filters need goes there as invented data, never as a project under `projects/` or a stand-in.
 - **`just lint-e2e`**: Biome over the suite and over `public/cpe.js`.
 - **Before committing**: `just check` and `just test`, as `CONVENTIONS.md` says.
 
@@ -90,16 +93,16 @@ in both places.
 No inline `<script>` and no `ExecuteScript`. A short expression stays in its `data-*` attribute; a long one goes to
 `public/cpe.js` as a function on `window.cpe` that takes `el` or `evt` and returns values, while the attribute keeps
 the signal writes and the `@get`, which `shared-datastar` builds. The listed exceptions stay inline: the clipboard copy
-(`breadcrumb.rs`, `data_links.rs`), Escape, outside-click and focus-out on disclosures (`dom.rs`), clearing the search
-field (`search_bar.rs`, `facet_panel.rs`), the header menu and the crop-error and thumbnail-error marks
-(`web/src/page.rs`, `dom.rs`, `showcase.rs`, `media.rs`), and the order control (`resource_list.rs`). Two places do
+(`breadcrumb.rs`, `data_links.rs`), Escape, outside-click and focus-out on disclosures (`dom.rs`),
+and the header menu and the crop-error and thumbnail-error marks
+(`web/src/page.rs`, `dom.rs`, `showcase.rs`, `media.rs`). Two places do
 not follow the rule yet: the viewer's bar and rail controls in `media.rs`, which call into the image viewer from their
 attributes (its error state goes through `cpe.js`), and the `ExecuteScript` in `server/src/router.rs`, which waits
 for #582.
 `docs/src/cpe/component-library.md`, *JavaScript*, has the detail; `CONTEXT.md`, *Inline expression*, the term.
 
 A class or attribute `cpe.js` reads is listed in its header, one selector per line. `cpe-web`'s
-`cpe_js_header_selectors_occur_in_a_reader_page` renders a reader page and fails when a listed selector is missing
+`cpe_js_header_selectors_occur_in_a_reader_or_a_browse_page` renders both pages and fails when a listed selector is missing
 from the markup, so a renamed class fails `just test`; a new selector the script reads is added to the header.
 Every static file, `cpe/cpe.js` among them, and every file of a project's `assets/` is answered with
 `Cache-Control: no-cache` and an `ETag`, so a browser never pairs it with HTML of another build.
@@ -118,11 +121,13 @@ check a new expression in a browser or in the Playwright suite.
 `PatchSignals` event beside its `PatchElements`: `router.rs`'s `copied_signal_reset_event` resets every receipt of the
 crumb line (`copied`, `_dataCopied`), and a new receipt signal is added to it.
 
-### A swapped region derives its state from the data
+### A swapped region keeps what the visitor did to it
 
-The `_facets` swap replaces the facet panel's `<details>`; its `open` is computed from whether a facet is selected, so
-the region comes back as the visitor left it. A disclosure or other stateful element inside a swapped region is
-rendered from the data the same way, never with a fixed default.
+The `_browse` answer morphs all of `main`, and a morph writes a disclosure's `open` and an input's `value` from the new
+markup. `data-preserve-attr` keeps them: `open` on the disclosures of the facet panel, the order control and the
+dataset row, `value` on the search field. A new
+stateful element inside a swapped region carries it too, or its state is rendered from the data. A form field that can
+change its place carries an `id` made from its value (`docs/src/cpe/component-library.md`, *The Browse Form*).
 
 ### The `.page` class on every component root
 

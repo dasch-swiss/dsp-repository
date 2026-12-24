@@ -282,8 +282,9 @@ async fn a_table_that_cannot_be_painted_leaves_the_view_without_a_panel() {
         let body = &html[html.find(r#"class="reading-body""#).expect("reading body")..];
         let edition = body.find(r#"class="edition""#).expect("edition");
         assert!(
-            body[..edition].matches('<').count() == 1,
-            "{view}: the reading body opens with the edition"
+            body[..edition].starts_with(r#"class="reading-body"><section class="reading-text""#)
+                && body[..edition].matches('<').count() == 2,
+            "{view}: the reading body opens with the reading text"
         );
         assert!(body[edition..].contains("letter"), "{view}");
     }

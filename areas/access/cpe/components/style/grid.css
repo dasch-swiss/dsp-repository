@@ -173,17 +173,14 @@
   text-transform: uppercase; color: var(--ink-faint); font-weight: var(--weight-medium); }
 .surf-head__count { font-family: var(--font-meta); font-size: var(--size-1); color: var(--ink-faint); font-feature-settings: "tnum" 1; }
 
+.browse-form:not(.browse) { display: contents; }
+
 /* --- search row: a labelled band above the list, mirroring .filterbar ----- */
 .search-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-4); }
 .search-row__lbl { font-family: var(--font-meta); font-size: var(--size-1); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-faint); margin-right: var(--space-1); flex: 0 0 auto; padding-top: 0.15em; }
 .search-bar { display: flex; align-items: baseline; gap: 0.5em; flex: 1 1 18rem; max-width: 30rem; min-width: 12rem; border-bottom: var(--rule-weight) solid var(--rule-strong); border-radius: 1px; padding: 0 0 0.3em; transition: border-color var(--dur) var(--ease); }
 .search-bar:hover { border-bottom-color: var(--ink-faint); }
 .search-bar:focus-within { border-bottom-color: var(--accent-strong); outline: 2px solid var(--focus); outline-offset: 3px; }
-/* Active look = the field has text. Driven reactively off the input's content
-   (`:has(:not(:placeholder-shown))`) so it also applies during live JS typing,
-   when the row is NOT re-rendered (`dsp-incubator cpe/docs/adr/0007-fragment-swaps-are-transient.md`) and so the server `data-active`
-   attribute never updates. `[data-active="true"]` is kept as the server-rendered
-   state of the first response. Relies on a placeholder being present (all Alice search-bars have one). */
 .search-bar[data-active="true"],
 .search-bar:has(.search-bar__input:not(:placeholder-shown)) { border-bottom-width: 2px; border-bottom-color: var(--ink); padding-bottom: calc(0.3em - 1px); }
 .search-bar__input { flex: 1; min-width: 0; appearance: none; background: transparent; border: 0; outline: 0; padding: 0; font-family: var(--font-text); font-size: var(--size-4); line-height: var(--leading-snug); color: var(--ink); }
@@ -201,8 +198,6 @@
 .search-bar__clear::after, .search-bar__go::after { content: ""; position: absolute; top: 50%; left: 50%; width: 24px; height: 24px; transform: translate(-50%, -50%); }
 .search-bar__clear { font-size: var(--size-4); color: var(--ink-faint); }
 .search-bar__clear:hover { color: var(--ink); }
-/* The × is always in the DOM (see search_bar.rs) so it can appear during live
-   typing without re-rendering the row; hide it whenever the field is empty. */
 .search-bar__input:placeholder-shown ~ .search-bar__clear { display: none; }
 .search-bar__go { font-size: var(--size-4); color: var(--ink-muted); }
 .search-bar__go:hover { color: var(--accent-strong); }
@@ -226,10 +221,7 @@
 .search-empty__act:hover { color: var(--accent-strong); }
 .search-empty__hint { font-family: var(--font-meta); font-size: var(--size-1); color: var(--ink-faint); }
 
-/* ── ordering control (details/summary disclosure) ──
-   `.orderctl` is the <form> wrapper; the mono meta face/size lives HERE
-   (not on `.viewtoggle__lbl`'s own rule — that class is reused verbatim,
-   no second rule, and inherits face/size from this wrapper). */
+/* ── ordering control (details/summary disclosure) ── */
 .orderctl { position: relative; display: inline-flex; align-items: baseline; gap: var(--space-3);
   font-family: var(--font-meta); font-size: var(--size-1); }
 .orderctl__current {
@@ -404,8 +396,14 @@ a.pager__num:hover { color: var(--accent-strong); }
 }
 .viewtoggle__opt:first-child { border-left: 0; }
 .viewtoggle__opt:hover { color: var(--ink); }
-.viewtoggle__opt:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.viewtoggle__opt:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .viewtoggle__opt[aria-current="true"] { background: var(--ink); color: var(--surface); }
+@media (forced-colors: active) {
+  .orderctl__opt[aria-current="true"],
+  .viewtoggle__opt[aria-current="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}
+.orderctl__opt[aria-current="true"]:focus-visible,
+.viewtoggle__opt[aria-current="true"]:focus-visible { outline-color: currentColor; outline-offset: -4px; }
 
 /* ---- the grid ------------------------------------------------------------ */
 .gm { list-style: none; margin: 0; padding: 0; }

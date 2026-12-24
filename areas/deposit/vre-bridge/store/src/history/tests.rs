@@ -8,7 +8,8 @@ use tempfile::TempDir;
 
 use super::schema::{migrate, open_writer, MIGRATIONS};
 use super::{
-    End, Event, EventKey, EventSizes, History, HistoryError, Kind, OverrideDetail, Trigger, HISTORY_FILE, OUTCOMES,
+    End, Event, EventKey, EventSizes, History, HistoryError, Kind, LeftOut, OverrideDetail, Trigger, HISTORY_FILE,
+    OUTCOMES,
 };
 
 const FLUSH: Duration = Duration::from_secs(10);
@@ -79,8 +80,8 @@ fn test_migrations_apply_to_an_empty_database() {
         .unwrap()
         .collect::<rusqlite::Result<_>>()
         .unwrap();
-    assert_eq!(tables, [("events".to_owned(), 1)]);
-    assert_eq!(user_version(&conn), 1);
+    assert_eq!(tables, [("events".to_owned(), 1), ("left_out".to_owned(), 1)]);
+    assert_eq!(user_version(&conn), 3);
     let mode: String = conn.pragma_query_value(None, "journal_mode", |row| row.get(0)).unwrap();
     assert_eq!(mode, "wal");
 }
@@ -93,7 +94,7 @@ fn test_migrations_are_idempotent_on_re_run() {
     assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 0);
     assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 0);
     drop(conn);
-    assert_eq!(user_version(&open_writer(&file(&dir)).unwrap()), 1);
+    assert_eq!(user_version(&open_writer(&file(&dir)).unwrap()), 3);
 }
 
 #[test]
@@ -102,14 +103,94 @@ fn test_open_applies_exactly_the_outstanding_migrations() {
     let mut conn = Connection::open(file(&dir)).unwrap();
     let later = "CREATE TABLE later (id INTEGER PRIMARY KEY) STRICT;";
 
-    assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 1);
-    assert_eq!(migrate(&mut conn, &[MIGRATIONS[0], later]).unwrap(), 1);
-    assert_eq!(user_version(&conn), 2);
+    assert_eq!(migrate(&mut conn, &MIGRATIONS[..1]).unwrap(), 1);
+    assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 2);
+    let with_later: Vec<&str> = MIGRATIONS.iter().copied().chain([later]).collect();
+    assert_eq!(migrate(&mut conn, &with_later).unwrap(), 1);
+    assert_eq!(user_version(&conn), 4);
+}
+
+fn raw_rows(conn: &Connection) -> Vec<Vec<rusqlite::types::Value>> {
+    let mut select = conn.prepare("SELECT * FROM events ORDER BY id").unwrap();
+    let columns = select.column_count();
+    select
+        .query_map([], |row| (0..columns).map(|i| row.get(i)).collect())
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+fn indexes(conn: &Connection) -> Vec<String> {
+    conn.prepare("SELECT name FROM sqlite_schema WHERE type = 'index' AND sql IS NOT NULL ORDER BY name")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+#[test]
+fn test_a_history_of_schema_1_keeps_its_rows_and_then_takes_the_trigger_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = Connection::open(file(&dir)).unwrap();
+    migrate(&mut conn, &MIGRATIONS[..1]).unwrap();
+    conn.execute_batch(
+        "INSERT INTO events VALUES
+            (3, 'key', '2026-12-15T06:00:00.000Z', '2026-12-15T06:00:30.000Z', 'refresh', 'page', '0803', 'prod',
+             'failed', 'busy', 30000, 1, 2, 3, 4, 'account', 'detail'),
+            (7, NULL, '2026-12-15T07:00:00.000Z', NULL, 'nightly_run', 'nightly', NULL, NULL,
+             NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);",
+    )
+    .unwrap();
+    let before = (raw_rows(&conn), indexes(&conn));
+    drop(conn);
+
+    let history = opened(&file(&dir));
+
+    let conn = Connection::open(file(&dir)).unwrap();
+    assert_eq!(before.0.len(), 2);
+    assert_eq!((raw_rows(&conn), indexes(&conn)), before);
+    history.append(Event {
+        trigger: Some(Trigger::Start),
+        ..refresh("0804", "2026-12-15T09:00:00Z", "refreshed")
+    });
+    assert!(history.flush(FLUSH));
+    assert_eq!(history.recent(now(), 1).unwrap()[0].trigger, Some(Trigger::Start));
+}
+
+#[test]
+fn test_a_history_of_schema_2_keeps_its_rows_and_then_takes_the_outcome_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = Connection::open(file(&dir)).unwrap();
+    migrate(&mut conn, &MIGRATIONS[..2]).unwrap();
+    conn.execute_batch(
+        "INSERT INTO events VALUES
+            (3, 'key', '2026-12-15T06:00:00.000Z', '2026-12-15T06:00:30.000Z', 'refresh', 'start', '0803', 'prod',
+             'failed', 'busy', 30000, 1, 2, 3, 4, 'account', 'detail'),
+            (7, NULL, '2026-12-15T07:00:00.000Z', NULL, 'nightly_run', 'nightly', NULL, NULL,
+             NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);",
+    )
+    .unwrap();
+    let before = (raw_rows(&conn), indexes(&conn));
+    drop(conn);
+
+    let history = opened(&file(&dir));
+
+    let conn = Connection::open(file(&dir)).unwrap();
+    assert_eq!(before.0.len(), 2);
+    assert_eq!((raw_rows(&conn), indexes(&conn)), before);
+    history.append(refresh("0804", "2026-12-15T09:00:00Z", "empty"));
+    assert!(history.flush(FLUSH));
+    assert_eq!(history.recent(now(), 1).unwrap()[0].outcome.as_deref(), Some("empty"));
 }
 
 #[test]
 fn test_merged_migrations_are_never_edited() {
-    const MERGED: &[&str] = &["60d17d287a74544eb98599207aaad29ff9006690a97d1bbff6bba099b5066251"];
+    const MERGED: &[&str] = &[
+        "60d17d287a74544eb98599207aaad29ff9006690a97d1bbff6bba099b5066251",
+        "49de56943d4df0963204f0f7ef16ab542d0bed8056ebbd12989b7cd95d3edf8e",
+        "c2ddf5360a05abcbbb514db72befe3374dc6f822bf10dfb7e3e9512b57d4b58e",
+    ];
 
     for (i, (sql, pinned)) in MIGRATIONS.iter().zip(MERGED).enumerate() {
         assert_eq!(
@@ -137,7 +218,7 @@ fn test_a_database_at_a_newer_version_is_refused_as_unavailable() {
 
     let refused = History::open(&file(&dir), run).unwrap_err();
 
-    assert!(matches!(refused, HistoryError::NewerSchema { found: 7, known: 1 }), "{refused}");
+    assert!(matches!(refused, HistoryError::NewerSchema { found: 7, known: 3 }), "{refused}");
     assert_eq!(user_version(&Connection::open(file(&dir)).unwrap()), 7, "never migrated back");
 }
 
@@ -305,9 +386,51 @@ fn test_last_checks_take_each_projects_latest_refreshed_or_unchanged_end() {
     );
 }
 
-/// The quoted words of the first `<column> IN (…)` list in `sql`.
+fn left_out(project: &str, generation: &str, resources: u64, values: u64) -> LeftOut {
+    LeftOut {
+        project: project.to_owned(),
+        generation: generation.to_owned(),
+        resources,
+        values,
+    }
+}
+
+#[test]
+fn test_left_out_holds_each_projects_last_count_until_it_is_forgotten() {
+    let dir = tempfile::tempdir().unwrap();
+    let history = opened(&file(&dir));
+    assert!(history.left_out().unwrap().is_empty());
+    history.set_left_out(left_out("0854", "gen-a", 0, 7));
+    history.set_left_out(left_out("0803", "gen-a", 2, 5));
+    history.set_left_out(left_out("0803", "gen-b", 1, 0));
+    assert!(history.flush(FLUSH));
+    assert_eq!(
+        history.left_out().unwrap(),
+        [left_out("0803", "gen-b", 1, 0), left_out("0854", "gen-a", 0, 7)]
+    );
+
+    history.forget_left_out("0803");
+    assert!(history.flush(FLUSH));
+    assert_eq!(history.left_out().unwrap(), [left_out("0854", "gen-a", 0, 7)]);
+}
+
+#[test]
+fn test_prune_keeps_what_is_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let history = opened(&file(&dir));
+    history.append(refresh("0803", "2026-01-01T06:00:00Z", "refreshed"));
+    history.set_left_out(left_out("0803", "gen-a", 2, 5));
+
+    history.prune(utc("2030-01-01T00:00:00Z"));
+    assert!(history.flush(FLUSH));
+
+    assert!(history.recent(utc("2026-01-01T06:00:00Z"), 10).unwrap().is_empty());
+    assert_eq!(history.left_out().unwrap(), [left_out("0803", "gen-a", 2, 5)]);
+}
+
+/// The quoted words of the last `<column> IN (…)` list in `sql`.
 fn check_list(sql: &str, column: &str) -> Vec<String> {
-    let start = sql.find(&format!("{column} IN (")).unwrap() + column.len() + 5;
+    let start = sql.rfind(&format!("{column} IN (")).unwrap() + column.len() + 5;
     let end = start + sql[start..].find(')').unwrap();
     sql[start..end]
         .split(',')
@@ -316,10 +439,12 @@ fn check_list(sql: &str, column: &str) -> Vec<String> {
 }
 
 #[test]
-fn test_the_schemas_check_lists_are_the_kinds_and_outcomes_the_code_names() {
+fn test_the_schemas_check_lists_are_the_kinds_triggers_and_outcomes_the_code_names() {
     let sql = MIGRATIONS.join("\n");
     let kinds: Vec<&str> = Kind::ALL.iter().map(|kind| kind.as_str()).collect();
+    let triggers = Trigger::ALL.map(Trigger::as_str);
     assert_eq!(check_list(&sql, "kind"), kinds);
+    assert_eq!(check_list(&sql, "\"trigger\""), triggers);
     assert_eq!(check_list(&sql, "outcome"), OUTCOMES);
 }
 

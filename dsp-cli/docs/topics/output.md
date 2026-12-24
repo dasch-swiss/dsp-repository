@@ -23,6 +23,9 @@ One flag switches to a machine format:
 Reach for a structured format the moment you intend to pipe output into another
 tool. See `dsp docs workflows` for chaining examples.
 
+Times in a structured format, such as `expires_at`, are RFC 3339 in UTC and end
+in `Z`: `2026-06-25T12:34:56Z`. The number of fractional digits varies.
+
 **Not every command has a format flag.** `dsp docs`, `dsp auth token`, and `dsp
 vre sparql query` have no `--format`/`-j`/`-l` at all — each hands back a value
 whose shape isn't dsp-cli's to wrap: a markdown document, a bare JWT, and a

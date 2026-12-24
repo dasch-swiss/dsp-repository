@@ -212,8 +212,8 @@ store, validates the configuration against it and returns either a project or ev
 file itself. A project that does not validate is not loaded.
 _Avoid_: site (the `site {}` node of the KDL), tenant.
 
-`page` renders from a loaded project's data: a whole page (`render_page`), the compound viewer's fragment
-(`render_compound_fragment`), the browse breadcrumb, the **Overview** (`render_site_index`), and the two
+`page` renders from a loaded project's data: a whole page (`render_page`), the browse form's fragment
+(`render_browse_fragment`), the compound viewer's (`render_compound_fragment`), the **Overview** (`render_site_index`), and the two
 not-found pages: the project's
 not-found page (an unknown path under a loaded project, in that project's chrome) and CPE's own not-found
 page (a path under no loaded project, in bare chrome). It composes `cpe-components`' renderers and writes
@@ -221,10 +221,11 @@ the document head and the chrome around them. `share_link` composes the canonica
 same link.
 
 Every URL the crate writes is built by `cpe_core::url` from the **Base** its caller hands it.
-Its markup is pinned by 30 snapshots in `web/src/snapshots/`, and `web/tests/projects/` holds 257 fixture
+Its markup is pinned by 30 snapshots in `web/src/snapshots/`, and `web/tests/projects/` holds 260 fixture
 projects, one per validation rule or page shape; `tests/validation.rs` loads each through `Project::load`.
 What the snapshots cannot show, a page that works in a browser, is held by the
-Playwright suite in `web-e2e-tests/` on Incunabula (`just test-e2e-cpe`, axe included).
+Playwright suite in `web-e2e-tests/`, on Incunabula and, for the search and the filters, on the synthetic project
+`kites` of its `fixtures/` (`just test-e2e-cpe`, axe included).
 Some fixtures and snapshots carry the names of the incubator's other projects as test data; those projects
 are not in this repository.
 
@@ -242,20 +243,20 @@ test there fails when a file of the three directories has no row in its table. E
 names and called functions against them.
 
 `public/cpe.js` is CPE's own script, first-party and outside `vendor/`: the longer logic of the components'
-DataStar attributes (the annotation arrival, the page picker's open-scroll and delegated click, the reader's
-arrow keys) as functions on `window.cpe`, which return values; the attributes keep the signal writes and the
-`@get`, and pass in the element ids. Its header names its callers and lists, one selector per line, the
+DataStar attributes (the annotation arrival, the page picker's open-scroll and delegated click, the choice of an
+order, the clearing of the search field and the submit of the browse form) as functions on `window.cpe`, which return
+values; the attributes keep the signal writes and the `@get`, and pass in the element ids. Its header names its callers and lists, one selector per line, the
 classes, elements and attributes it reads from the Rust markup; `cpe-web`'s
-`cpe_js_header_selectors_occur_in_a_reader_page` renders a reader page and fails when one of them is missing
+`cpe_js_header_selectors_occur_in_a_reader_or_a_browse_page` renders both pages and fails when one of them is missing
 or a line of the list is not a selector. Biome lints it
 with `public/.biome.json` (`just lint-e2e`).
 
 **Inline expression**: JavaScript written in the Rust code, as the value of a `data-*` attribute. A page
 carries no inline `<script>`. A short expression stays in its attribute; a long one moves to `cpe.js`. Short
 behaviour DataStar cannot express stays inline as a listed exception: the clipboard copy (`breadcrumb.rs`,
-`data_links.rs`), Escape, outside-click and focus-out on disclosures (`dom.rs`), clearing the search field
-(`search_bar.rs`, `facet_panel.rs`), the header menu and the crop-error marks (`web/src/page.rs`, `dom.rs`,
-`showcase.rs`), and the order control (`resource_list.rs`). Not yet in code: the viewer controls in
+`data_links.rs`), Escape, outside-click and focus-out on disclosures (`dom.rs`),
+and the header menu and the crop-error marks (`web/src/page.rs`, `dom.rs`,
+`showcase.rs`). Not yet in code: the viewer controls in
 `media.rs` call into the image viewer from their attributes, and `cpe-server`'s `router.rs` sends an
 `ExecuteScript`, which waits for #582.
 _Avoid_: inline script (for an attribute's expression).

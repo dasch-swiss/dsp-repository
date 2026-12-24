@@ -313,31 +313,6 @@ pub fn variant_filename(file: &str, lang: &str) -> Option<String> {
     }
 }
 
-/// Percent- (and `+`-) decode a raw query-string VALUE that has already been
-/// split out of its `key=value` pair (i.e. this takes just the `value` half,
-/// not a full `a=b&c=d` string).
-///
-/// **Why this exists, and why every other query reader in this engine does
-/// NOT decode:** every other query value the engine's renderers read from
-/// `RenderContext.current_query` (`sort_param`'s `?sort=` closed vocabulary,
-/// facet/list-node ids, `?page=`/`?member=` numeric indices) is a closed-
-/// vocabulary identifier that never legitimately contains a space or a
-/// reserved URL character, so decoding was never needed. `?q=` (the search-
-/// bar's free-text value) is the first genuinely free-text value the engine
-/// renders — it must be decoded to display correctly (the input's `value=`
-/// attribute, the query chip's text, the no-match message) since a real
-/// multi-word query arrives escaped: `+` from the search
-/// row's `<form method=get>` submit (`application/x-www-form-urlencoded`)
-/// submission, or `%20` from the DataStar debounced-live path's
-/// `encodeURIComponent`. Mirrors `read_search_query_param`
-/// (`dsp-incubator cpe/bin/src/router.rs`) exactly (same `+`-then-percent
-/// decode order — a literal `+` means a space per the form-encoding convention,
-/// applied BEFORE `%XX` percent-decoding, since raw percent-decoding alone does
-/// not treat `+` specially) — this crate keeps its own copy since it cannot
-/// depend on the host crate.
-///
-/// Never panics: falls back to the raw (still `+`-decoded) input on any
-/// invalid UTF-8 percent sequence.
 pub fn decode_query_value(raw: &str) -> String {
     let plus_decoded = raw.replace('+', " ");
     percent_encoding::percent_decode_str(&plus_decoded)
@@ -346,21 +321,6 @@ pub fn decode_query_value(raw: &str) -> String {
         .unwrap_or(plus_decoded)
 }
 
-/// Build the carry-over hidden `(key, value)` pairs for a
-/// `<form method="get">`: every PAIR of `current_query` (split on `&` and the
-/// first `=`, pair-based not a deduped map so a repeated facet key like
-/// `role=R_01&role=R_02` round-trips both values) whose decoded key is NOT in
-/// `drop`, with key and value each decoded ONCE via [`decode_query_value`].
-///
-/// **Why decode:** the result is written into `<input type="hidden"
-/// name=… value=…>`, and the browser form-encodes those on submit. Writing
-/// the raw wire text instead double-encodes it — `a%20b` re-submits as
-/// `a%2520b`, `quantum+cat` as `quantum%2Bcat` (a literal `+`). Decoding here
-/// makes the GET round trip an identity on the pair's meaning. (Maud escapes
-/// the decoded text for the attribute context, so a decoded `"`/`<` is safe.)
-///
-/// `pub` — shared by `search_bar` (and `facet_panel`'s query chip,
-/// via it) and `resource_list::render_order_control`.
 pub fn hidden_pairs_dropping(current_query: Option<&str>, drop: &[&str]) -> Vec<(String, String)> {
     current_query
         .unwrap_or("")
@@ -375,6 +335,15 @@ pub fn hidden_pairs_dropping(current_query: Option<&str>, drop: &[&str]) -> Vec<
             (!drop.contains(&key.as_str())).then(|| (key, decode_query_value(v)))
         })
         .collect()
+}
+
+pub fn normalize_query(query: Option<&str>, drop: &[&str]) -> Option<String> {
+    let pairs: Vec<String> = hidden_pairs_dropping(query, drop)
+        .iter()
+        .filter(|(_, value)| !value.is_empty())
+        .map(|(key, value)| format!("{}={}", percent_encode_component(key), percent_encode_component(value)))
+        .collect();
+    (!pairs.is_empty()).then(|| pairs.join("&"))
 }
 
 /// Extract and decode the `q` value from a raw query string — the engine's
@@ -560,7 +529,7 @@ pub fn percent_encode_component(s: &str) -> String {
 /// original case is correct.
 pub fn fts_match_expr(q: &str) -> Option<String> {
     let terms: Vec<String> = q
-        .split_whitespace()
+        .split(|c: char| c.is_whitespace() || c.is_control())
         .filter(|tok| tok.chars().any(|c| c.is_alphanumeric()))
         .map(|tok| format!("\"{}\"*", tok.replace('"', "\"\"")))
         .collect();
@@ -748,6 +717,13 @@ mod tests {
     #[test]
     fn fts_match_expr_multi_term_with_spaces() {
         assert_eq!(fts_match_expr("quantum cat"), Some("\"quantum\"* \"cat\"*".to_owned()));
+    }
+
+    #[test]
+    fn fts_match_expr_separates_terms_at_control_characters() {
+        assert_eq!(fts_match_expr("a\0"), Some("\"a\"*".to_owned()));
+        assert_eq!(fts_match_expr("a\0b\u{1}c"), Some("\"a\"* \"b\"* \"c\"*".to_owned()));
+        assert_eq!(fts_match_expr("\0"), None);
     }
 
     #[test]
@@ -1058,8 +1034,29 @@ mod tests {
     }
 
     #[test]
+    fn decode_query_value_keeps_invalid_utf8_encoded() {
+        assert_eq!(decode_query_value("a+%FF"), "a %FF");
+    }
+
+    #[test]
     fn decode_query_value_passthrough_for_plain_ascii() {
         assert_eq!(decode_query_value("rab"), "rab");
+    }
+
+    #[test]
+    fn normalize_query_gives_one_spelling_and_drops_empty_and_named_keys() {
+        assert_eq!(
+            normalize_query(Some("role=a%26b=c%2Bd+%C3%A9&q=&sort=name&&flag&page=2"), &["page"]).as_deref(),
+            Some("role=a%26b%3Dc%2Bd%20%C3%A9&sort=name")
+        );
+        assert_eq!(normalize_query(Some("q=&page=2"), &["page"]), None);
+        assert_eq!(normalize_query(None, &[]), None);
+    }
+
+    #[test]
+    fn normalize_query_changes_nothing_the_second_time() {
+        let once = normalize_query(Some("ke%2By=a%2520b&role=R_01&role=R_02"), &[]);
+        assert_eq!(normalize_query(once.as_deref(), &[]), once);
     }
 
     // ── hidden_pairs_dropping tests ───────────────────────────────────────────

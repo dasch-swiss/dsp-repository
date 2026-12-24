@@ -5,7 +5,7 @@ use std::time::SystemTime;
 use std::{fs, io};
 
 use shared_names::is_shortcode;
-use shared_stand_in::TOKEN_FILE;
+use shared_stand_in::{Generation, TOKEN_FILE};
 
 use crate::{Subtrees, TokenState};
 
@@ -19,10 +19,10 @@ pub struct Online {
 }
 
 /// What a project's tokens say, without measuring anything.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TokenStatus {
-    /// Both tokens are valid and name one generation.
-    Online,
+    /// Both tokens are valid and name this one generation.
+    Online(Generation),
     /// No token, a token in one subtree only, or two naming different generations.
     Offline,
     /// A token cannot be read, is invalid, or names a generation that is not there.
@@ -84,7 +84,7 @@ impl Subtrees {
             (TokenState::Valid(sync), TokenState::Valid(media))
                 if sync.provenance.generation == media.provenance.generation =>
             {
-                TokenStatus::Online
+                TokenStatus::Online(sync.provenance.generation)
             }
             _ => TokenStatus::Offline,
         }
@@ -101,7 +101,7 @@ impl Subtrees {
 }
 
 /// The summed lengths of the regular files below `dir`, symlinks not followed.
-fn bytes_below(dir: &Path) -> io::Result<u64> {
+pub fn bytes_below(dir: &Path) -> io::Result<u64> {
     let mut total = 0;
     for entry in fs::read_dir(dir)? {
         let entry = entry?;

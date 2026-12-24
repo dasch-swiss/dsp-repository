@@ -2,9 +2,6 @@ import type { Page } from "@playwright/test";
 
 import { expect, test } from "./support/test";
 
-// Incunabula's book list has a sort order and a list or grid view; it declares no facet panel and
-// no search bar, so there is neither to exercise here.
-
 /** The list of books in `/books`, told apart from the breadcrumb's list by a book it holds. */
 function bookList(page: Page) {
   return page

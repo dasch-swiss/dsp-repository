@@ -13,7 +13,7 @@ at `/datei/<shortcode>/theme.css` and `/datei/<shortcode>/logo.svg`, static file
 | `MEDIA_DATA_DIR` | read only | `media`'s subtree, which the VRE bridge writes: per project `<shortcode>/.ready` naming the current generation, which holds the edition's files under their stored names, `file-manifest.json`, `file-layout.xml` and `datei.toml` (`areas/access/media/CONTEXT.md`). CPE reads the same directory. |
 | `DATEI_READ_MODEL_DIR` | written | One read model per project, `<shortcode>.<n>.sqlite`, built at every start and again whenever `media` announces the project; `n` counts the builds since the process started, so each build's model has a name of its own. While a project builds: `<shortcode>.building.sqlite` (and its `-wal`/`-shm`) and the Rebuild marker `<shortcode>.rebuilding`. A model is deleted once it is no longer served and its last request has ended. DaTEI creates the directory if it is missing and checks it is writable. |
 
-An empty or unset `DATEI_BASE` leaves DaTEI unmounted; so does a base equal to or under `/dpe`, `/healthz`,
+An empty or unset `DATEI_BASE` leaves DaTEI unmounted; so does a base equal to or under `/dpe`, `/healthz`, `/version`,
 `/telemetry`, `/ark:` or `CPE_BASE`, or an unset `DATEI_READ_MODEL_DIR`. Each is logged at start and none stops
 the binary.
 
@@ -166,8 +166,8 @@ Each step says where it happens.
    `areas/deposit/vre-bridge/inputs/<shortcode>/`, which `deposit-server`'s image carries: on stage from the
    merge on, since every merge to `main` is deployed there; on prod with a release.
 4. **Deploy the release** through ops-deploy, as [Deployment](../deployment.md) describes. The changed inputs
-   digest makes the bridge's next nightly run refresh the project; the operator's refresh of step 1 does it at
-   once.
+   digest makes the bridge refresh the project when the release starts. If that refresh fails, the next nightly run
+   tries again, or the operator's refresh of step 1.
 5. **DaTEI rebuilds the project** once the bridge has written the new generation: `media` sees the replaced
    Ready token within `MEDIA_POLL_SECS`, and DaTEI rebuilds the project in place
    ([Following announcements](#following-announcements)). Nothing is restarted or deployed; the project answers

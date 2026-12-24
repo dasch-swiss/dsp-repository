@@ -47,21 +47,6 @@ pub fn site_title<'a>(site: &'a SiteConfig, lang: &Lang) -> &'a str {
     chrome_lookup(site, &site.title, lang).unwrap_or(&site.title)
 }
 
-/// Resolve the `order-name-label`/`order-name-desc-label` overrides and
-/// the `order-default-label` override, returned in that order —
-/// chrome-id attribute values, id-only, never literal text — through
-/// `chrome_lookup`. `render_list_component` (a fresh full-page/list render)
-/// calls this same helper, so the full-page and fragment paths are provably
-/// identical.
-///
-/// Exposed as `pub` (re-exported by `dsp-incubator cpe/engine`) so the host's
-/// three `_facets`/`_sort`/`_search` fragment handlers — which read the raw
-/// `Component::ResourceList` fields directly rather than going through
-/// `render_component` — can resolve the same overrides for a swapped-in list,
-/// without `dsp-incubator cpe/engine` having to expose `chrome_lookup` itself.
-/// An absent attribute, or an id that fails to resolve, both yield `None` —
-/// never an empty label — leaving `order_label_for_key`'s `ChromeMsg` default
-/// in place.
 pub fn resolve_order_name_labels<'a>(
     site: &'a SiteConfig,
     order_name_label: Option<&str>,
@@ -97,9 +82,6 @@ pub struct ResolvedGlossPart<'a> {
     pub unit: Option<&'a str>,
 }
 
-/// Resolve a list's gloss for `lang`. `render_list_component` and the host's
-/// `_facets`/`_sort`/`_search` fragment handlers all call this one helper, so
-/// a full-page render and a swapped-in list render the same gloss.
 pub fn resolve_gloss<'a>(site: &'a SiteConfig, gloss: &'a crate::ir::Gloss, lang: &Lang) -> ResolvedGloss<'a> {
     match gloss {
         crate::ir::Gloss::Property(property) => ResolvedGloss::Property(property),
@@ -132,11 +114,6 @@ pub fn resolve_parts<'a>(
 /// the option's **key** when the id has no translation (never an empty label,
 /// never a panic — boot validation's `UnknownOrderLabel` already rejects an
 /// undeclared id, so the fallback is a pure safety net).
-///
-/// The one resolver for declared rows, `pub` for the same reason as
-/// [`resolve_order_name_labels`]: `render_list_component` and the host's
-/// `_facets`/`_sort`/`_search` fragment handlers all call it, so a full-page
-/// render and a swapped-in list render the same panel.
 pub fn resolve_order_options<'a>(
     site: &'a SiteConfig,
     options: &'a [crate::ir::OrderOption],

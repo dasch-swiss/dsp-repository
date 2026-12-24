@@ -13,7 +13,7 @@
 //! boundary is about `ontology`/`class`/`property` terms). Accepted as a shared
 //! model type.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use crate::model::DumpStatus;
 
@@ -33,13 +33,15 @@ pub struct DumpOutcome {
     /// When the server-side dump was originally created, if known.
     /// May be `None` if the server omitted `createdAt` or the timestamp
     /// failed to parse.
-    pub created_at: Option<DateTime<Utc>>,
+    pub created_at: Option<Timestamp>,
+    pub includes_admin: bool,
 }
 
 /// Final result of a delete operation, passed from the action layer to the
 /// `Renderer` via `Renderer::project_dump_deleted`.
 ///
-/// `deleted: false` has two distinct meanings, discriminated by `note`:
+/// `deleted: false` has three distinct meanings, discriminated by `note`. On a server that lists
+/// its dumps it means that the project has none; on any other server:
 /// - **(a) Probe case**: no existing dump was found — `create_project_dump` created a new
 ///   in-progress dump as a probe side effect. `note` describes the probe dump id.
 /// - **(b) Foreign-slot case**: the server's single dump slot is occupied by a different project's
@@ -51,7 +53,7 @@ pub struct DumpOutcome {
 pub struct DumpDeleteOutcome {
     /// `true` when an existing dump was actually removed.
     /// `false` when no completed/failed dump existed (see doc-comment above for
-    /// the two `false` cases).
+    /// the `false` cases).
     pub deleted: bool,
     /// Human-readable note for the `deleted: false` cases.
     /// `None` when `deleted: true`.
@@ -78,6 +80,7 @@ pub enum DumpEvent {
         /// Current task status as reported by the server.
         status: DumpStatus,
     },
+    AdminDataNotReported,
     /// The dump is complete on the server and download has started.
     Downloading,
     /// The download finished. Consumed only by the `ProgressReporter`;
@@ -127,6 +130,7 @@ mod tests {
             cleaned_up: true,
             reused: false,
             created_at: None,
+            includes_admin: false,
         };
         assert_eq!(outcome.bytes, 1024);
         assert!(outcome.cleaned_up);
@@ -137,14 +141,14 @@ mod tests {
 
     #[test]
     fn dump_outcome_reused_with_created_at() {
-        use chrono::TimeZone;
-        let ts = Utc.with_ymd_and_hms(2026, 5, 20, 14, 3, 0).unwrap();
+        let ts: jiff::Timestamp = "2026-05-20T14:03:00Z".parse().unwrap();
         let outcome = DumpOutcome {
             path: std::path::PathBuf::from("./0001-20260529T120000Z.zip"),
             bytes: 999,
             cleaned_up: false,
             reused: true,
             created_at: Some(ts),
+            includes_admin: false,
         };
         assert!(outcome.reused);
         assert_eq!(outcome.created_at, Some(ts));

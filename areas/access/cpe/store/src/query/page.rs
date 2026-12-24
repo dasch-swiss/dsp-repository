@@ -4,11 +4,8 @@
 //! [`page_data`] walks `page.body` and fetches each slot's data (the
 //! per-slot [`ComponentData`]), rolls the slots' fetch outcomes up into the
 //! page's [`PageStatus`], and then runs the side-data lookups
-//! `RenderContext` borrows, only those the request's scope needs: which scope
-//! runs which lookup is the table on [`PageScope`].
+//! `RenderContext` borrows, only those the request's scope needs.
 //!
-//! A fragment scope whose status is [`PageStatus::Error`] runs no side
-//! lookup: its host answers a bare 500 without reading any.
 //!
 //! Pure assembly: every read goes through a `ProjectReads` method, one after
 //! another, and this module never takes the connection itself (the reads
@@ -19,10 +16,9 @@
 use std::collections::{HashMap, HashSet};
 
 use cpe_core::ir::{
-    any_facet_selected, Component, CropImage, EditionBook, EditionCardsPayload, FacetGroup, IncomingLinks, MediaThumb,
-    MemberHeader, Page, Pagination, PropertyLabel, Representation, RepresentationKind, Resource, ResourceLink,
-    ShowcaseCase, ShowcaseRemark, Sort, SortDir, SortKey, StripRowPayload, TimelinePayload, Value, WhereClause,
-    WoodcutCasesPayload,
+    Component, CropImage, EditionBook, EditionCardsPayload, FacetGroup, IncomingLinks, MediaThumb, MemberHeader, Page,
+    Pagination, PropertyLabel, Representation, RepresentationKind, Resource, ResourceLink, ShowcaseCase,
+    ShowcaseRemark, Sort, SortDir, SortKey, StripRowPayload, TimelinePayload, Value, WhereClause, WoodcutCasesPayload,
 };
 use cpe_core::lang::Lang;
 use cpe_core::util::is_active_search_query;
@@ -52,14 +48,10 @@ pub fn page_data(
 ) -> PageData {
     let (components, status) = build_components(reads, property_labels, page, request, lang);
 
-    // Which lookups run: (thumbs, record, links), the columns of the scope
-    // table. "record" is media items, compound members and parents, and
-    // incoming links. A fragment that errored runs none.
     let ok = status != PageStatus::Error;
-    let (thumbs, record, links) = match request.scope {
-        PageScope::Page => (true, true, true),
-        PageScope::CompoundFragment => (ok, ok, false),
-        PageScope::ListFragment => (ok, false, false),
+    let (record, links) = match request.scope {
+        PageScope::Page => (true, true),
+        PageScope::CompoundFragment => (ok, false),
     };
 
     let media_items = if record {
@@ -72,7 +64,7 @@ pub fn page_data(
     } else {
         None
     };
-    let media_thumbs = if thumbs {
+    let media_thumbs = if record {
         media_thumbs_for_page(reads, page, &components)
     } else {
         HashMap::new()
@@ -218,12 +210,7 @@ fn build_components(
 
     // ── Pass 1.5: pre-resolve every FacetPanel's groups ───────────────────────
     //
-    // Computed ONCE, before pass 2, so the `ResourceList` arm below can gate
-    // `has_active_facets` on the SAME resolved-selection data the
-    // `FacetPanel` arm renders (`any_facet_selected`) — never on
-    // `facet_wheres` non-emptiness (a hand-crafted bogus value like
-    // `?role=NOPE` produces a non-empty `TargetIn` clause without selecting
-    // any REAL option). A page has at
+    // A page has at
     // most one `FacetPanel` (`DuplicateSingletonComponent`), so `target`
     // collisions are not a concern in practice, but `HashMap` handles a
     // last-write-win degrade gracefully regardless.
@@ -341,20 +328,7 @@ fn build_components(
                         merged.extend(fw.iter().cloned());
                     }
                 }
-                // `has_active_facets` gates whether to compute `unfiltered_total`
-                // below (config wheres only) — deliberately NOT derived from
-                // `facet_wheres` non-emptiness (a hand-crafted bogus value like
-                // `?role=NOPE` produces a non-empty `TargetIn` clause that
-                // matches zero real rows) but from the SAME
-                // `any_facet_selected` predicate the pre-resolved
-                // `facet_groups_by_target` (pass 1.5) and the narrowed-to-zero
-                // rendering surface both use, so copy and count can never
-                // disagree.
-                let has_active_facets = id
-                    .as_deref()
-                    .and_then(|list_id| facet_groups_by_target.get(list_id))
-                    .map(|groups| any_facet_selected(groups))
-                    .unwrap_or(false);
+                let has_active_facets = id.as_deref().is_some_and(|list_id| facet_wheres.contains_key(list_id));
 
                 // Merge in the search-bar's narrowing clause, if this list has an
                 // active search query targeting it (Component::SearchBar.target ==

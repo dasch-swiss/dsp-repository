@@ -48,6 +48,9 @@ project's pages, its 404 included; the overview, CPE's own 404 and the offline p
 their files are `PROJECT_STYLESHEETS` in `components/src/component/project/mod.rs`, beside the per-project
 components' registry.
 
+The search field's active look and its `×` follow `:placeholder-shown`, so they need a `search-bar` with a
+`placeholder=`.
+
 `grid.css` owns layout and alignment; the others keep typography and ornament. A stylesheet change is not caught by a
 snapshot: `cpe-web`'s tests read four of the files to hold a few breakpoints and class names to the Rust code, and the
 Playwright suite and a look in the browser cover the rest.
@@ -85,6 +88,59 @@ its own (ADR-0007). No CPE crate depends on a Mosaic crate, and no `modules/mosa
 such an edge fails Bazel's analysis. A component CPE needs is written here, in `cpe-components`, even where a Mosaic
 tile looks close.
 
+## The Browse Form
+
+A resource list with an `id` stands in one `GET` form with its search row, its facet panel and its chips
+(`browse_form`). The form's fields are the view, and its `action` is the page, so what the form sends is the query of
+a URL that renders the same view.
+
+- **Every field has one owner.** `q` is the search field's, each facet option is a checkbox named by its property,
+  `sort` is a hidden field of the order control and `view=grid` one of the view toggle. The form carries
+  `lang` as a hidden field and no other pair of the query: a control's `name` hides the form's property of that name,
+  so a stray `elements=1` would break the scripts that read the form (below, on DataStar's client). `page` is never a field, so a changed view
+  starts at its first page. When the facet options cannot be read, a message takes the panel's place and the selected
+  values are hidden fields, so the next change keeps them. A list that cannot be read keeps `sort` and `view=grid` the
+  same way.
+- **A changed field asks for the view.** The search field (after a pause), the facet panel, the order rows and the
+  `×` make the same request, the form's fields to `<page>/_browse`. The answer is the content of `main`, rendered by the function
+  the full page uses, with the header's language and appearance links, which carry the query, and the reset of the
+  "Copied" receipts beside it. The URL does not change; **Copy link** in the crumb line names the view.
+- **Enter and the arrow navigate** to the view's URL. Chips, "clear", "Clear all", the pager and the view toggle are
+  links: `href_without` builds the chips and clears from decoded pairs, the pager and the view toggle edit the encoded
+  pairs of the normalised query.
+- **The query is read decoded.** `normalize_query` (`cpe_core::util`) drops empty pairs, which a submitted form is
+  full of, and re-encodes the rest once. On a page with a browse form, the page handlers (`page_query`) and `_browse`
+  do this before the store reads the facets, the search and the order, and before a component builds a link. These
+  read the raw query even there: the language and appearance layer, the redirect to the canonical `?page=`, and, on a
+  full page, `img` and `strip`. Every other page, and `_compound`, which drops only the `datastar` marker, keeps the
+  query as written: a reader corrects the address of an unknown `?page=` and leaves the other pairs alone.
+
+What DataStar's client (1.0.5) does, and what the markup does about it:
+
+- It cancels a request in flight only when the new one has the same method and URL, form fields not counted. One
+  endpoint therefore makes the latest change win, whichever control made it.
+- The value of the button that made a request is lost when another change cancels that request. An order row is
+  `type="button"` without a `name` and writes the hidden `sort` before it asks (`cpe.chooseOrder`).
+- While a form's request runs, it cancels the form's `submit`. The form handles `submit` itself and calls the native
+  `submit()` (`cpe.navigateToView`), which fires no event.
+- A morph writes an input's `value` and a disclosure's `open` from the answer. `data-preserve-attr` on the search
+  field keeps what was typed since, and on the disclosures of the panel, the order control and the crumb line's
+  dataset row what the visitor opened or closed.
+- A live region announces a change only if it was rendered before. The chip row is there without chips too, without
+  height and margin but never `display: none`.
+- A morph matches elements by `id` first. Each checkbox has one, from the list, the property and the value, or a tick
+  would pass to the option that takes its place. For the same reason a selected option keeps its place inside "Show N
+  more" instead of moving up, which would lose the keyboard focus.
+- It reads the form's properties while it binds, sends and morphs it, and so do `cpe.js` and the image viewer. A field's
+  `name` hides the form's property of that name, inherited ones included, so `RESERVED_FACET_PROPERTIES`
+  (`cpe-core`'s `validate.rs`) refuses a facet property named like one a script reads or calls, and `submit`, which no
+  script reads now and which would break any later `form.submit()`. The list is those names and not every property a
+  form has, which would refuse `role` and `title`. `form-properties.spec.ts` records what the scripts read on the form
+  in a browser and fails on a name the list lacks, for example after an update of DataStar.
+
+`autocomplete="off"` on the form keeps the browser from restoring old ticks beside a list that does not match them
+on Back. A list without an `id` has no form around it: its order control is a plain `GET` form of its own.
+
 ## JavaScript
 
 A page's content and its links to other pages are in the first response (ADR-0004); DataStar
@@ -96,24 +152,26 @@ A page's content and its links to other pages are in the first response (ADR-000
 - **A long one goes to `public/cpe.js`**, CPE's own script, as a function on `window.cpe`. A function there sees
   neither DataStar's signals nor its actions: it takes `el` or `evt`, and the ids it needs, and returns values; the
   attribute keeps the signal writes and the action. Today it holds the annotation arrival (`cpe.arrival`), the page
-  picker (`cpe.pickerToggle`, `cpe.pickerTarget`) and the reader's arrow keys (`cpe.pageKey`), which turn the page in
-  the `pages` layout and the chapter in the `contents` layout while focus is in the reader, by clicking its
-  `a[rel=prev]` or `a[rel=next]`; the `contents` chapter head repeats the steps in a compact `.pg--head` without
-  `rel`, so each article keeps one of each. The pagers' step links carry `aria-keyshortcuts`, and a keycap beside each arrow
-  (`.pg__key`, `aria-hidden`) shows only while the reader holds focus, on a fine pointer, and not while the image
-  viewer or the page picker holds it, which keep the arrows. The viewer's error state
+  picker (`cpe.pickerToggle`, `cpe.pickerTarget`), the browse form (`cpe.chooseOrder`, `cpe.clearSearch`, `cpe.navigateToView`) and the viewer's error state, which
   uses three: `cpe.viewerErrorStatus` reads the HTTP status, a number or `0`, from the image viewer's `viewer-error`
   event; `cpe.viewerFailedStatus` reads it, at hydration, from the marks the image viewer leaves on its element when
   it failed before DataStar listened (`-1` when it has not failed); and `cpe.viewerRetry`, Try again on the stage
   message, moves focus to the canvas and reopens the image. Its header lists the
-  classes and attributes it reads, which the Rust markup writes; `cpe_js_header_selectors_occur_in_a_reader_page` in
-  `cpe-web` holds the list to a rendered reader page. `document_head` loads it with `defer` before
+  classes and attributes it reads, which the Rust markup writes; `cpe_js_header_selectors_occur_in_a_reader_or_a_browse_page` in
+  `cpe-web` holds the list to a rendered reader page and a rendered browse page. `document_head` loads it with `defer` before
   DataStar's module script, so `window.cpe` exists when a `data-init` runs. Biome lints it (`just lint-e2e`).
+- **The reader's arrow keys come from `shared-datastar`** (`page_keys`), as DaTEI's do. They turn the page in the
+  `pages` layout and the chapter in the `contents` layout while focus is in the reader: the article's own `keydown`
+  makes the request a click on the pager's step makes, once nothing around the focus scrolls further that way.
+  The stage and the page picker keep the arrows for themselves
+  (`keep_arrow_keys` on each), so a new part of the reader that uses them does the same. The pagers' step links carry
+  `aria-keyshortcuts`, and a keycap beside each arrow (`.pg__key`, `aria-hidden`) shows only while the reader holds
+  focus, on a fine pointer, and not while the image viewer or the page picker holds it. The `contents` chapter head
+  repeats the steps in a compact `.pg--head` without `rel`, so each article keeps one `a[rel=prev]` and one
+  `a[rel=next]`.
 - **The listed exceptions stay inline**, short behaviour DataStar cannot express: the clipboard copy
-  (`breadcrumb.rs`, `data_links.rs`), Escape, outside-click and focus-out on disclosures (`dom.rs`), clearing the
-  search field (`search_bar.rs`, `facet_panel.rs`), the header menu, the crop-error marks and the record viewer's
-  thumbnail-error marks (`web/src/page.rs`, `dom.rs`, `showcase.rs`, `media.rs`), and the order control
-  (`resource_list.rs`).
+  (`breadcrumb.rs`, `data_links.rs`), Escape, outside-click and focus-out on disclosures (`dom.rs`), the header menu, and the crop-error marks and the record viewer's
+  thumbnail-error marks (`web/src/page.rs`, `dom.rs`, `showcase.rs`, `media.rs`).
 
 Two places do not follow the rule yet: the viewer's bar and rail controls in `media.rs` call into the image viewer
 from their attributes (its error state goes through `cpe.js`, above), and `cpe-server`'s `router.rs` sends an `ExecuteScript` with the compound viewer's fragment, which waits

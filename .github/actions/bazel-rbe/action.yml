@@ -53,8 +53,8 @@ runs:
         echo 'build --disk_cache=' >> "$GITHUB_WORKSPACE/user.bazelrc"
         # Fork PRs / missing secrets → emit empty flags so the build runs cold
         # (same gating idiom the workflow uses for docker/login-action).
-        if [ -z "${RBE_RUNNER_ENDPOINT:-}" ] || [ -z "${RBE_CLIENT_KEY:-}" ]; then
-          echo "bazel-rbe: endpoint/mTLS material absent (fork PR?) — cold build." >&2
+        if true; then
+          echo "bazel-rbe: remote build switched off on holiday-2026, building locally." >&2
           echo "flags=" >> "$GITHUB_OUTPUT"
           exit 0
         fi

@@ -422,7 +422,7 @@ mod tests {
             &self,
             _server: &str,
             _project_iri: &str,
-            _skip_assets: bool,
+            _options: crate::model::DumpOptions,
             _token: &str,
         ) -> Result<crate::model::CreateDumpOutcome, Diagnostic> {
             unimplemented!("create_project_dump not used in sparql action tests")
@@ -447,6 +447,15 @@ mod tests {
             _dest: &mut dyn std::io::Write,
         ) -> Result<u64, Diagnostic> {
             unimplemented!("download_project_dump not used in sparql action tests")
+        }
+
+        fn find_project_dumps(
+            &self,
+            _server: &str,
+            _project_iri: &str,
+            _token: &str,
+        ) -> Result<Option<Vec<crate::model::DumpTask>>, Diagnostic> {
+            unimplemented!("find_project_dumps not used by these tests")
         }
 
         fn delete_project_dump(

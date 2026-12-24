@@ -9,15 +9,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use shared_stand_in::{Generation, Provenance, ReadyToken, TOKEN_FILE};
+use shared_stand_in::{Generation, Provenance, ReadyToken, RIGHTS_RECORD_FILE, SNAPSHOT_FILE, TOKEN_FILE};
 use tempfile::TempDir;
 use vre_bridge_client::{private_work_dir, Server, ServiceIdentity, Timeouts};
 use vre_bridge_core::{
-    inputs_digest, AllowlistEntry, FailureReason, Outcome, RawSettings, RefusalReason, ServerId, Settings,
-    RESERVED_NAMES,
+    inputs_digest, AllowlistEntry, Demand, FailureReason, Outcome, RawSettings, RefusalReason, ServerId, Settings,
 };
 use vre_bridge_lift::{INTERIM_FORMAT_VERSION, TRANSFORMATION_VERSION};
-use vre_bridge_store::{Lock, Subtrees, RIGHTS_RECORD_FILE};
+use vre_bridge_store::{Lock, Subtrees};
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 use zip::write::SimpleFileOptions;
@@ -25,7 +24,7 @@ use zip::{CompressionMethod, ZipWriter};
 
 use crate::clock::FakeClock;
 use crate::test_support::{display, lines_of, logs, temp, Recording, KEY};
-use crate::{sweep_dump_dirs, Busy, LogReport, Refresher, Report, SNAPSHOT_FILE};
+use crate::{sweep_dump_dirs, Busy, LogReport, Refresher, Report};
 
 const IRI: &str = "http://rdfh.ch/projects/0803";
 const ENCODED_IRI: &str = "http%3A%2F%2Frdfh%2Ech%2Fprojects%2F0803";
@@ -41,7 +40,7 @@ const OLD_GENERATION: &str = "20261119T010000Z-0000000a";
 const ONTO: &str = "http://www.knora.org/ontology/0803/incunabula";
 const DATA: &str = "http://www.knora.org/data/0803/incunabula";
 pub(crate) const PUBLIC: &str = "V knora-admin:UnknownUser";
-const MEMBERS_ONLY: &str = "CR knora-admin:Creator|V knora-admin:ProjectMember";
+pub(crate) const MEMBERS_ONLY: &str = "CR knora-admin:Creator|V knora-admin:ProjectMember";
 /// In the dump's `admin.nq`, which never leaves the zip.
 const ADMIN_SECRET: &str = "ADMIN-SECRET-HASH";
 
@@ -62,6 +61,10 @@ pub(crate) fn dump_zip(data_nq: &str) -> Vec<u8> {
     let ontology = format!(
         "<{ONTO}#Page> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> <{ONTO}> .\n"
     );
+    dump_zip_of(data_nq, &ontology)
+}
+
+pub(crate) fn dump_zip_of(data_nq: &str, ontology: &str) -> Vec<u8> {
     let admin = format!(
         "<http://rdfh.ch/users/u> <http://example.org/hash> \"{ADMIN_SECRET}\" <http://www.knora.org/data/admin> .\n"
     );
@@ -71,7 +74,7 @@ pub(crate) fn dump_zip(data_nq: &str) -> Vec<u8> {
         ("bag-info.txt", "External-Identifier: 0803"),
         ("data/rdf/admin.nq", admin.as_str()),
         ("data/rdf/data.nq", data_nq),
-        ("data/rdf/ontology-0.nq", ontology.as_str()),
+        ("data/rdf/ontology-0.nq", ontology),
     ] {
         writer.start_file(name, options).unwrap();
         writer.write_all(content.as_bytes()).unwrap();
@@ -83,9 +86,9 @@ pub(crate) fn public_dump() -> Vec<u8> {
     dump_zip(&page("http://rdfh.ch/0803/ZEBRA", "PUBLIC", PUBLIC))
 }
 
-fn refused_dump(pages: usize) -> Vec<u8> {
+pub(crate) fn refused_dump(pages: usize) -> Vec<u8> {
     let data: String = (0..pages)
-        .map(|i| page(&format!("http://rdfh.ch/0803/P{i:03}"), &format!("REFUSED-{i}"), MEMBERS_ONLY))
+        .map(|i| page(&format!("http://rdfh.ch/0803/P{i:03}"), &format!("REFUSED-{i}"), "V"))
         .collect();
     dump_zip(&data)
 }
@@ -342,12 +345,12 @@ impl Env {
 
     async fn refresh_with(&self, refresher: &Refresher, shortcode: &str, operator: bool) -> Result<Outcome, Busy> {
         let lock = Lock::try_acquire(&self.lock_dir.path().join("lock")).unwrap().unwrap();
-        let trigger = if operator {
-            crate::Trigger::Operator
+        let (demand, trigger) = if operator {
+            (Demand::Always, crate::Trigger::Operator)
         } else {
-            crate::Trigger::Nightly
+            (Demand::IfChanged, crate::Trigger::Nightly)
         };
-        let outcome = refresher.refresh(&lock, &self.entry(shortcode), operator, trigger, None).await;
+        let outcome = refresher.refresh(&lock, &self.entry(shortcode), demand, trigger, None).await;
         self.assert_work_dir_empty();
         outcome
     }
@@ -355,6 +358,22 @@ impl Env {
     async fn refresh(&self, shortcode: &str, operator: bool) -> Result<Outcome, Busy> {
         let refresher = self.refresher(self.recording.clone());
         self.refresh_with(&refresher, shortcode, operator).await
+    }
+
+    async fn weekly(&self, shortcode: &str) -> Result<Outcome, Busy> {
+        let lock = Lock::try_acquire(&self.lock_dir.path().join("lock")).unwrap().unwrap();
+        let refresher = self.refresher(self.recording.clone());
+        let outcome = refresher
+            .refresh(
+                &lock,
+                &self.entry(shortcode),
+                Demand::IfOutputDiffers,
+                crate::Trigger::Nightly,
+                None,
+            )
+            .await;
+        self.assert_work_dir_empty();
+        outcome
     }
 
     fn assert_work_dir_empty(&self) {
@@ -407,6 +426,74 @@ impl Env {
         self.seed(self.sync.path(), shortcode, OLD_GENERATION, OLD_AS_OF);
         self.seed(self.media.path(), shortcode, OLD_GENERATION, OLD_AS_OF);
     }
+}
+
+#[tokio::test]
+async fn test_the_weekly_export_of_the_same_output_replaces_nothing() {
+    let dsp = MockServer::start().await;
+    forced(&dsp, "0803", public_dump()).await;
+    let env = Env::one("0803", &dsp);
+    assert_eq!(env.refresh("0803", true).await, Ok(Outcome::Refreshed));
+    let before = env.token_bytes("0803");
+
+    assert_eq!(env.weekly("0803").await, Ok(Outcome::Unchanged));
+
+    assert_eq!(env.token_bytes("0803"), before);
+    let exports = format!("/v3/projects/{ENCODED_IRI}/exports");
+    assert_eq!(requests(&dsp, "POST", &exports).await, 2, "an export was taken");
+    assert_eq!(requests(&dsp, "DELETE", &export_path("exp1", "")).await, 2);
+}
+
+#[tokio::test]
+async fn test_the_weekly_export_replaces_a_changed_output_though_the_change_check_lists_nothing() {
+    let dsp = MockServer::start().await;
+    forced(&dsp, "0803", public_dump()).await;
+    let env = Env::one("0803", &dsp);
+    assert_eq!(env.refresh("0803", true).await, Ok(Outcome::Refreshed));
+    let before = env.token_bytes("0803");
+    dsp.reset().await;
+    forced(&dsp, "0803", dump_zip(&page("http://rdfh.ch/0803/ZEBRA", "OTHER", PUBLIC))).await;
+
+    assert_eq!(env.weekly("0803").await, Ok(Outcome::Refreshed));
+
+    assert_ne!(env.token_bytes("0803"), before);
+}
+
+#[tokio::test]
+async fn test_the_weekly_export_replaces_an_online_snapshot_that_is_missing_or_unreadable() {
+    let missing = |snapshot: &Path| std::fs::remove_file(snapshot).unwrap();
+    let not_a_file = |snapshot: &Path| {
+        std::fs::remove_file(snapshot).unwrap();
+        std::fs::create_dir(snapshot).unwrap();
+    };
+    for damage in [&missing as &dyn Fn(&Path), &not_a_file] {
+        let dsp = MockServer::start().await;
+        forced(&dsp, "0803", public_dump()).await;
+        let env = Env::one("0803", &dsp);
+        assert_eq!(env.refresh("0803", true).await, Ok(Outcome::Refreshed));
+        let generation = env.token(env.sync.path(), "0803").provenance.generation;
+        damage(&env.sync.path().join("0803").join(generation.as_str()).join(SNAPSHOT_FILE));
+
+        assert_eq!(env.weekly("0803").await, Ok(Outcome::Refreshed));
+    }
+}
+
+#[tokio::test]
+async fn test_the_weekly_export_writes_a_project_whose_token_mismatches_without_comparing() {
+    let dsp = MockServer::start().await;
+    forced(&dsp, "0803", public_dump()).await;
+    let env = Env::one("0803", &dsp);
+    assert_eq!(env.refresh("0803", true).await, Ok(Outcome::Refreshed));
+    for root in [env.sync.path(), env.media.path()] {
+        let mut token = env.token(root, "0803");
+        token.provenance.transformation_version -= 1;
+        std::fs::write(root.join("0803").join(TOKEN_FILE), token.to_bytes()).unwrap();
+    }
+
+    assert_eq!(env.weekly("0803").await, Ok(Outcome::Refreshed));
+
+    let token = env.token(env.sync.path(), "0803");
+    assert_eq!(token.provenance.transformation_version, TRANSFORMATION_VERSION);
 }
 
 // ---------------------------------------------------------------- change check
@@ -590,6 +677,37 @@ async fn test_guard_refusal_leaves_tokens_deletes_the_export_and_logs_fifty_viol
     assert!(lines
         .iter()
         .any(|l| l.contains("the public guard refused the project") && l.contains("total=60")));
+}
+
+#[tokio::test]
+async fn test_a_project_with_nothing_public_is_taken_offline_and_logged_with_two_counts_and_no_iri() {
+    let dsp = MockServer::start().await;
+    let hidden = dump_zip(&page("http://rdfh.ch/0A06/HIDDEN", "HIDDEN-LABEL", MEMBERS_ONLY));
+    forced(&dsp, "0A06", hidden).await;
+    let env = Env::one("0A06", &dsp);
+
+    env.seed_both("0A06");
+
+    for _ in 0..2 {
+        assert_eq!(env.refresh("0A06", true).await, Ok(Outcome::Empty));
+        assert_eq!(env.token_bytes("0A06"), (None, None));
+    }
+
+    let lines = lines_of("0A06");
+    let ended: Vec<&String> = lines.iter().filter(|line| line.contains("refresh ended")).collect();
+    let [became, stayed] = ended.as_slice() else {
+        panic!("{lines:#?}")
+    };
+    assert!(became.contains(" WARN ") && stayed.contains(" INFO "), "{ended:#?}");
+    for line in ended {
+        assert!(
+            line.contains("outcome=\"empty\"") && line.contains("left_out_resources=1 left_out_values=0"),
+            "{line}"
+        );
+        assert!(!line.contains("reason="), "{line}");
+    }
+    assert!(!lines.iter().any(|line| line.contains("ERROR")), "{lines:#?}");
+    assert!(!lines.iter().any(|l| l.contains("HIDDEN")), "{lines:#?}");
 }
 
 #[tokio::test]
@@ -998,11 +1116,6 @@ async fn test_outcome_lines_name_the_refresh_and_no_log_holds_dump_content_a_key
 mod datei;
 
 // ---------------------------------------------------------------- names and the sweep
-
-#[test]
-fn test_reserved_names_cover_the_rights_record() {
-    assert!(RESERVED_NAMES.contains(&RIGHTS_RECORD_FILE));
-}
 
 #[test]
 fn test_sweep_deletes_a_private_work_directory() {

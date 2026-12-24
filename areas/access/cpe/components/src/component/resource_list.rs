@@ -192,8 +192,8 @@ pub struct NarrowedSurface<'a> {
     /// Href for the "Clear search" action — `Some` iff a search query is
     /// active.
     pub(crate) clear_search_href: Option<&'a str>,
-    /// Href for the "Clear all filters" action — `Some` iff at least one
-    /// facet option is currently selected ([`cpe_core::ir::any_facet_selected`]),
+    /// Href for the "Clear all filters" action — `Some` iff the query has a
+    /// non-empty value for a facet the page declares, known or not,
     /// never merely "a facet-panel is configured on this page".
     pub(crate) clear_all_href: Option<&'a str>,
 }

@@ -480,6 +480,8 @@ pub enum ChromeMsg {
     /// Resource-list empty-class message ("This class contains no
     /// resources."). New; italic `--ink-faint`.
     ListEmptyClass,
+    ListUnavailable,
+    FacetsUnavailable,
     /// Facet-group empty-state fallback for a language that cannot
     /// grammatically inflect the `{group}` slot (German compounds — see
     /// `facet_empty_group_text`). New.
@@ -1382,6 +1384,18 @@ impl ChromeMsg {
                 de: "Diese Klasse enthält keine Ressourcen.",
                 fr: "Cette classe ne contient aucune ressource.",
                 it: "Questa classe non contiene risorse.",
+            },
+            ListUnavailable => L4 {
+                en: "This list cannot be shown at the moment. Please try again in a few minutes.",
+                de: "Diese Liste kann gerade nicht angezeigt werden. Bitte versuchen Sie es in einigen Minuten erneut.",
+                fr: "Cette liste ne peut pas être affichée pour le moment. Veuillez réessayer dans quelques minutes.",
+                it: "Questo elenco non può essere visualizzato al momento. Riprova tra qualche minuto.",
+            },
+            FacetsUnavailable => L4 {
+                en: "The filters cannot be shown at the moment. Please try again in a few minutes.",
+                de: "Die Filter können gerade nicht angezeigt werden. Bitte versuchen Sie es in einigen Minuten erneut.",
+                fr: "Les filtres ne peuvent pas être affichés pour le moment. Veuillez réessayer dans quelques minutes.",
+                it: "I filtri non possono essere visualizzati al momento. Riprova tra qualche minuto.",
             },
             FacetEmptyGroupFallback => L4 {
                 en: "No values are recorded for this class.",

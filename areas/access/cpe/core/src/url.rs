@@ -292,10 +292,10 @@ mod tests {
     #[test]
     fn a_fragment_url_is_the_page_url_and_its_segment() {
         assert_eq!(
-            cpe().project("incunabula").page("/books/_facets"),
-            "/cpe/incunabula/books/_facets"
+            cpe().project("incunabula").page("/books/_browse"),
+            "/cpe/incunabula/books/_browse"
         );
-        assert_eq!(cpe().request_path("/incunabula/books/_facets"), "/cpe/incunabula/books/_facets");
+        assert_eq!(cpe().request_path("/incunabula/books/_browse"), "/cpe/incunabula/books/_browse");
     }
 
     /// The path a share link is built from: the origin goes in front of it.

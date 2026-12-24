@@ -111,6 +111,7 @@ Placement of the existing views:
 | -- | -- |
 | DPE project tabs | 1: in place; each tab keeps its `?tab=` link for a new tab |
 | DPE search and facets | 3: in place, with Copy link |
+| CPE search, facets and order | 3: in place, with Copy link; Enter submits the form and navigates |
 | CPE record viewer (`?img=N`) | 3 |
 | CPE book reader paging | 2 once the viewer shell keeps its place on screen (DEV-8680); 3 until then |
 | DaTEI table-of-contents filter | 1: in place; Enter submits the form and navigates |
@@ -231,6 +232,8 @@ These are knowingly undecided. Silence elsewhere on this page is not a decision 
   not scroll the page. Whether wheel and drag need focus in the viewer or a modifier key is part of DEV-8680.
 - **Type-ahead answers out of order.** Datastar cancels a request in flight only when a new one has the same
   method and URL. A type-ahead whose query is in the URL is not cancelled, so an older answer can arrive last.
+  One whose query is a form field (`contentType: 'form'`) is: the fields are not part of that key. CPE's browse form
+  works this way (`docs/src/cpe/component-library.md`, *The Browse Form*); whether the others should is open.
 - **Retry on reads.** DaTEI states `retry: 'never'` on every `@get`; the other apps keep Datastar's default.
 - **Unexpected failures.** What the user sees when a fragment request ends in a `5xx` or the network fails.
 - **Focus after a morph.** The mechanism that focuses a patched element without server-sent script.

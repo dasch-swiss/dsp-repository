@@ -1,14 +1,15 @@
 // CPE's own script: the longer logic its DataStar attributes call (`cpe-components`'
 // `annotation::arrival_init_expr`, `PICKER_TOGGLE_EXPR` and `picker_click_expr` in
-// `compound_viewer`, and the `VIEWER_*_EXPR`s in `media`), which consume the return values. A function here
-// sees neither DataStar's signals nor its actions, so it takes `el` and `evt` and returns
-// values.
+// `compound_viewer`, the `VIEWER_*_EXPR`s in `media`, `NAVIGATE_EXPR` in `browse_form`,
+// `CLEAR_SEARCH_EXPR` in `search_bar` and `CHOOSE_ORDER_EXPR` in `resource_list`), which consume the
+// return values. A function here sees neither DataStar's signals nor its actions, so it takes
+// `el` and `evt` and returns values.
 //
 // The markup this file reads, written by the Rust side, one selector per line: a tag, a
 // `.class` or an `[attribute]`/`[attribute=value]`, or a tag followed by one of the latter two.
 // Element ids are passed in from Rust instead. cpe-web's test
-// `cpe_js_header_selectors_occur_in_a_reader_page` renders a reader page and finds each; a line
-// in this list that is not such a selector fails it.
+// `cpe_js_header_selectors_occur_in_a_reader_or_a_browse_page` renders both pages and finds each;
+// a line in this list that is not such a selector fails it.
 //   .anno__entry
 //   .anno__entry--page
 //   a[data-anno-page]
@@ -22,6 +23,8 @@
 //   [aria-current=page]
 //   image-viewer
 //   .rv__canvas
+//   [name=sort]
+//   [name=q]
 //
 // Loaded with `defer` before DataStar's module script, so `window.cpe` exists when `data-init`
 // runs. A `data-init` calls through `window.cpe?.`: one that throws stops the page's other
@@ -175,5 +178,22 @@ window.cpe = {
     const canvas = el.closest(".rv__canvas");
     canvas?.focus({ preventScroll: true });
     canvas?.querySelector("image-viewer")?.retry();
+  },
+
+  chooseOrder(el) {
+    el.form.elements.sort.value = el.value;
+    const disclosure = el.closest("details");
+    disclosure.open = false;
+    disclosure.querySelector("summary").focus({ preventScroll: true });
+  },
+
+  clearSearch(el) {
+    const field = el.form.elements.q;
+    field.value = "";
+    field.focus({ preventScroll: true });
+  },
+
+  navigateToView(el) {
+    HTMLFormElement.prototype.submit.call(el);
   },
 };

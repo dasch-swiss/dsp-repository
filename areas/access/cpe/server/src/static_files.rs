@@ -175,6 +175,16 @@ mod tests {
         );
     }
 
+    #[test]
+    fn no_stylesheet_has_a_comment_that_swallows_the_rules_after_it() {
+        for (name, bytes) in FILES.iter().filter(|(name, _)| name.ends_with(".css")) {
+            let css = std::str::from_utf8(bytes).expect("a stylesheet is UTF-8");
+            for comment in css.split("/*").skip(1) {
+                assert!(comment.contains("*/"), "{name}: unclosed comment: /*{comment}");
+            }
+        }
+    }
+
     #[tokio::test]
     async fn a_stylesheet_every_page_does_not_link_is_a_projects() {
         let response = get("/").await;

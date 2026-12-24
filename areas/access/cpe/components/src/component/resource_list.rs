@@ -30,20 +30,6 @@
 //! `<a href="…">` (accessible name = the name text). Unbound class → plain
 //! `<div>` row, no link.
 //!
-//! ## Ordering control
-//! `render_order_control` (private) renders a `<form method="get">`
-//! (`.orderctl`) + one hidden `<input>` per preserved query pair (everything
-//! except `sort`/`page`) + a `<details id="orderctl">` disclosure (summary +
-//! four `<button type="submit" name="sort">` rows: As curated / Name A–Z /
-//! Name Z–A / Identifier) + a dedicated `aria-live` status span outside the
-//! `<details>`. When `cfg.list_id` is `Some`, the `<form>` carries
-//! `data-on:submit__prevent`: a submit closes the panel, refocuses the
-//! summary, and fires a DataStar `@get` against the `_sort` fragment
-//! endpoint (`SORT_FRAGMENT_SEGMENT`) with the clicked row's value. When `cfg.list_id` is
-//! `None`, no `data-on:submit__prevent` is emitted and the form is a plain
-//! GET. The `<details>` always renders without `open` (server-closed on
-//! every render).
-//!
 //! ## Pager
 //! `render_browse_pager` (a different markup contract from the `.pg` primitive's).
 //! Rendered
@@ -69,26 +55,16 @@ use cpe_core::ir::{
 };
 use cpe_core::labels::{OrderRow, ResolvedGloss, ResolvedGlossPart};
 use cpe_core::lang::Lang;
-use cpe_core::util::is_safe_external_url;
+use cpe_core::util::{decode_query_value, hidden_pairs_dropping, is_safe_external_url};
 use maud::{html, Markup};
-use shared_datastar as datastar;
 
 use crate::chrome::{count_of_text, count_resources_text, pager_page_n, pager_page_of, ChromeMsg};
+use crate::component::browse_form::fetch_view;
 use crate::component::dom::{PICKER_ESCAPE_EXPR, PICKER_FOCUSOUT_EXPR};
 use crate::component::links::LinkResolver;
 use crate::component::values::{
     composed_parts, format_date_text, pick_values, render_composed, resolve_title, split_keyword_label, Piece, Title,
 };
-
-/// The URL path segment that identifies the resource-list's sort fragment
-/// endpoint.
-///
-/// The fragment endpoint lives at `{page-path}/{SORT_FRAGMENT_SEGMENT}?…`.
-/// Both the engine (to build the `data-on:submit` `@get` URL) and `dsp-incubator cpe/bin` (to
-/// register the Axum route) reference this constant so no magic-string
-/// mismatch is possible. Mirrors `FACET_FRAGMENT_SEGMENT` /
-/// `SEARCH_FRAGMENT_SEGMENT`.
-pub const SORT_FRAGMENT_SEGMENT: &str = "_sort";
 
 // ── View mode ─────────────────────────────────────
 
@@ -124,15 +100,6 @@ pub(crate) fn parse_view_param(current_query: Option<&str>) -> ViewMode {
     ViewMode::List
 }
 
-/// Build a query string with `key` dropped entirely, preserving all other
-/// params. Unlike [`override_query_param`] (set-or-append only), this
-/// removes the key when present; mirrors `facet_panel::clear_group_query`'s
-/// filter shape but scoped to a single named key (not a `page` + property
-/// pair).
-///
-/// Returns `None` when the resulting query is empty — callers should then
-/// emit the bare `current_path` with no trailing `?` (mirrors
-/// `facet_panel::toggle_href`'s `qs.is_empty()` guard).
 #[must_use]
 pub(crate) fn drop_query_param(current_query: Option<&str>, key: &str) -> Option<String> {
     let q = current_query.unwrap_or("");
@@ -172,16 +139,6 @@ pub(crate) fn drop_query_param(current_query: Option<&str>, key: &str) -> Option
 /// build a `Some` with a dead query, so `ResourceListCfg.search` (and the
 /// `span.search-scope` note it drives) only ever appears next to an active
 /// search.
-///
-/// **`pub`, not `pub(crate)`** — `SearchSurface` appears in
-/// `ResourceListCfg::with_links`'s (a `pub fn`) parameter list, which `dsp-incubator cpe/bin`
-/// calls across the crate boundary; a `pub(crate)` type there is a hard
-/// compile error ("private type in public interface"), not just a lint.
-/// Its field stays `pub(crate)`, and [`SearchSurface::for_query`] is
-/// `#[doc(hidden)] pub` for page assembly only, the one place the
-/// active-search gate lives. So the host can only ever hold or pass an
-/// `Option<SearchSurface>` opaquely: it can neither construct one with a
-/// dead query nor read the field directly.
 pub struct SearchSurface<'a> {
     /// The mono caption appended after the surf-head count:
     /// `"matching name and description"` / `"in Name und Beschreibung"`.
@@ -223,9 +180,6 @@ impl<'a> SearchSurface<'a> {
 /// Every field is caller-precomputed, exactly like `SearchSurface` — this
 /// type carries no resolution logic beyond the activity gate in
 /// [`NarrowedSurface::build`].
-///
-/// **`pub`, not `pub(crate)`** — same rationale as `SearchSurface`: it
-/// appears in `ResourceListCfg::with_links`'s (a `pub fn`) parameter list.
 pub struct NarrowedSurface<'a> {
     /// The `.search-empty__msg` no-match message (query-only / filters-only /
     /// both, via `chrome::narrowed_to_zero_text`) — safe to interpolate
@@ -245,12 +199,6 @@ pub struct NarrowedSurface<'a> {
 }
 
 impl<'a> NarrowedSurface<'a> {
-    /// Smart constructor: returns `None` when NEITHER a search query nor a
-    /// facet is active (the empty-class case has its own message and
-    /// never reaches this type). `clear_all_href.is_some()` IS "filters
-    /// active" — the caller (`SearchFragmentSurface::narrowed_surface`)
-    /// already derives it from `any_facet_selected`, so this constructor
-    /// doesn't take a separate bool and re-derive it.
     #[doc(hidden)]
     pub fn build(
         query_active: bool,
@@ -295,14 +243,10 @@ pub struct ResourceListCfg<'a> {
     /// overriding only `page`. `None` when the request had no query string.
     #[doc(hidden)]
     pub current_query: Option<&'a str>,
-    /// Optional id for the list section element (`id="<list-id>"`).
-    ///
-    /// When `Some`, emitted as `id=` on the `section.resource-list-section.page`
-    /// root so the element can be a DataStar patch selector
-    /// (`#<list-id>`) in the `_facets` fragment endpoint. `None` for lists
-    /// without a configured id (no facet panel binds to them).
     #[doc(hidden)]
     pub list_id: Option<&'a str>,
+    #[doc(hidden)]
+    pub nofollow: bool,
     /// The row gloss (`p.rl-annot__gloss`), already resolved for the request
     /// language by [`cpe_core::labels::resolve_gloss`]. `None` ⇒ no gloss line. From the
     /// IR `ResourceList.gloss`.
@@ -369,9 +313,6 @@ pub struct ResourceListCfg<'a> {
     /// `current_query` via `parse_view_param`.
     #[doc(hidden)]
     pub grid: bool,
-    /// The grid tile's aspect ratio, from the IR `ResourceList.tile_ratio`.
-    /// `None` ⇒ the stylesheet's default (3:4). A fragment handler must pass
-    /// the same value as the full page, or a swap returns a grid without it.
     #[doc(hidden)]
     pub tile_ratio: Option<TileRatio>,
     /// Resolved chrome-**id** override for the "Name A–Z" ordering label
@@ -402,58 +343,6 @@ pub struct ResourceListCfg<'a> {
     pub order_options: &'a [OrderRow<'a>],
 }
 
-impl<'a> ResourceListCfg<'a> {
-    /// Construct a `ResourceListCfg` with a `LinkResolver` built from the provided
-    /// class-to-route map. `dsp-incubator cpe/bin` calls this (in the `_facets` fragment handler)
-    /// so it never needs to name `LinkResolver` directly (which is `#[doc(hidden)]` and
-    /// not part of the intended public surface).
-    ///
-    /// Pass `link_routes = &HashMap::new()` for tests or contexts without route
-    /// bindings; the resolver will return `None` for every class, causing rows to fall
-    /// back to plain-text (no link).
-    #[allow(clippy::too_many_arguments)]
-    pub fn with_links(
-        urls: cpe_core::url::ProjectUrls<'a>,
-        link_routes: &'a std::collections::HashMap<String, String>,
-        current_path: &'a str,
-        current_query: Option<&'a str>,
-        list_id: Option<&'a str>,
-        gloss: Option<&'a ResolvedGloss<'a>>,
-        chips: &'a [cpe_core::ir::ChipSpec],
-        class: &'a str,
-        class_labels: &'a [cpe_core::ir::ClassLabel],
-        search: Option<SearchSurface<'a>>,
-        narrowed: Option<NarrowedSurface<'a>>,
-        media_thumbs: &'a HashMap<String, MediaThumb>,
-        grid: bool,
-        tile_ratio: Option<TileRatio>,
-        order_name_label: Option<&'a str>,
-        order_name_desc_label: Option<&'a str>,
-        order_default_label: Option<&'a str>,
-        order_options: &'a [OrderRow<'a>],
-    ) -> Self {
-        Self {
-            links: Some(LinkResolver::new(urls, link_routes)),
-            current_path,
-            current_query,
-            list_id,
-            gloss,
-            chips,
-            class,
-            class_labels,
-            search,
-            narrowed,
-            media_thumbs,
-            grid,
-            tile_ratio,
-            order_name_label,
-            order_name_desc_label,
-            order_default_label,
-            order_options,
-        }
-    }
-}
-
 // ── Public renderer ───────────────────────────────────────────────────────────
 
 /// Render a `ResourceListPage` as a `<section class="resource-list-section">`.
@@ -477,27 +366,13 @@ impl<'a> ResourceListCfg<'a> {
 ///   "0 results" transition announced to a screen reader (a11y fix — a live-region node inserted
 ///   fresh by a mutation is generally not announced).
 /// - Pager (`<nav class="pager">`) shown iff `pagination == PerPage(n)` and total pages > 1.
-///
-/// This section is the DataStar swap target of both the `_facets` and
-/// `_sort` fragment endpoints. The root itself does **not** carry
-/// `aria-live` — with up to 24 rows (name + gloss + chips + pager), an
-/// atomic live region on the whole section would make a screen reader
-/// re-announce the entire list on every filter/sort change (WCAG
-/// 4.1.3-territory verbosity; a11y review finding). Instead, only the small
-/// `span.surf-head__count` result-count element carries `aria-live="polite"
-/// aria-atomic="true"` (see `render_surf_head`) — no focus/URL change
-/// (`dsp-incubator cpe/docs/adr/0007-fragment-swaps-are-transient.md`).
 pub fn render_resource_list(list: &ResourceListPage, cfg: &ResourceListCfg<'_>, lang: &Lang) -> Markup {
     // ONE derivation point: `view=grid` with
     // `cfg.grid: false` can never render tiles — an ungridded class silently
     // ignores `?view=grid`, same posture as an unknown `?sort=` value. The
     // computed `ViewMode` is passed into `render_surf_head` as a parameter so
     // the toggle's `aria-current` never re-reads `current_query` itself.
-    let view = if cfg.grid {
-        parse_view_param(cfg.current_query)
-    } else {
-        ViewMode::List
-    };
+    let view = view_mode(cfg.grid, cfg.current_query);
 
     if list.items.is_empty() {
         // Render `.surf-head` here too (a11y fix) — see the module doc
@@ -516,10 +391,12 @@ pub fn render_resource_list(list: &ResourceListPage, cfg: &ResourceListCfg<'_>, 
                     p.search-empty__msg { (surface.no_match_msg) }
                     div.search-empty__acts {
                         @if let Some(href) = surface.clear_search_href {
-                            a.search-empty__act href=(href) { (ChromeMsg::SearchClear.text(lang)) }
+                            a.search-empty__act href=(href) rel=[cfg.nofollow.then_some("nofollow")] {
+                                (ChromeMsg::SearchClear.text(lang))
+                            }
                         }
                         @if let Some(href) = surface.clear_all_href {
-                            a.search-empty__act href=(href) {
+                            a.search-empty__act href=(href) rel=[cfg.nofollow.then_some("nofollow")] {
                                 (ChromeMsg::EmptyClearFilters.text(lang))
                             }
                         }
@@ -537,10 +414,6 @@ pub fn render_resource_list(list: &ResourceListPage, cfg: &ResourceListCfg<'_>, 
             }
         };
         return html! {
-            // `.page` supplies the shared centered max-width + gutter box (same
-            // as `article.record.page` on detail pages); `.resource-list-section`
-            // is the browse-specific hook. `id` is emitted when `list_id` is
-            // Some, making this section a DataStar patch target (#<list-id>).
             section.resource-list-section.page id=[cfg.list_id] { (surf_head_markup) (body_markup) }
         };
     }
@@ -571,8 +444,6 @@ pub fn render_resource_list(list: &ResourceListPage, cfg: &ResourceListCfg<'_>, 
     let pager_markup = render_browse_pager(list, cfg, lang);
 
     html! {
-        // `id` is emitted when `list_id` is Some, making this section a
-        // DataStar patch target for the `_facets`/`_sort` fragment endpoints.
         section.resource-list-section.page id=[cfg.list_id] {
             (surf_head_markup)
             (body_markup)
@@ -603,17 +474,6 @@ pub fn render_resource_list(list: &ResourceListPage, cfg: &ResourceListCfg<'_>, 
 /// `Some(m)` with `m != list.total` (a facet panel has narrowed the list), the
 /// localized "N of M <class plural>" form.
 ///
-/// `span.surf-head__count` carries `id="browse-count"` (the search input's
-/// `aria-describedby` target while a query is active)
-/// plus `aria-live="polite" aria-atomic="true"`
-/// — this small element, not the whole
-/// `resource-list-section` root, is the live region a screen reader
-/// announces after a `_facets`/`_sort` morph. It is preserved as the same DOM
-/// node across the morph (both fragment endpoints patch the section whose
-/// `id` is unchanged, and DataStar's morph keeps matching nodes in place —
-/// same mechanism already proven by `figure__count`/`compound-count`), so the
-/// text-content change inside a persisting live-region node is exactly what
-/// triggers an SR announcement — no extra JS/focus/URL machinery needed.
 ///
 /// When `cfg.search` is `Some` (an active search query) AND its `scope_note`
 /// is non-empty, a `span.search-scope` mono caption is appended right after
@@ -668,18 +528,6 @@ fn render_surf_head(list: &ResourceListPage, cfg: &ResourceListCfg<'_>, view: Vi
     }
 }
 
-/// Render the List↔Grid view toggle. Only called
-/// when `cfg.grid` is `true` — an ungridded class never renders this markup
-/// at all (absent, not disabled).
-///
-/// `role="group"` + `aria-labelledby` points at the visible `span.viewtoggle__lbl`
-/// (fixed `id="viewtoggle-lbl"` — safe because `DuplicateSingletonComponent`
-/// already hard-fails a second `resource-list` on one page). The List option's
-/// href drops `view` entirely via [`drop_query_param`]; the Grid option's href
-/// sets `view=grid` via [`override_query_param`]. Both hrefs preserve every
-/// other query param (facets, `q`, `sort`, `page`) — the view is a
-/// presentation of the same narrowed window. The option matching `view`
-/// carries `aria-current="true"`.
 fn render_view_toggle(cfg: &ResourceListCfg<'_>, view: ViewMode, lang: &Lang) -> Markup {
     let list_href = match drop_query_param(cfg.current_query, "view") {
         Some(qs) => format!("{}?{}", cfg.current_path, qs),
@@ -690,14 +538,17 @@ fn render_view_toggle(cfg: &ResourceListCfg<'_>, view: ViewMode, lang: &Lang) ->
 
     html! {
         div.viewtoggle {
+            @if view == ViewMode::Grid && cfg.list_id.is_some() { (grid_field()) }
             span.viewtoggle__lbl id="viewtoggle-lbl" { (ChromeMsg::ViewLabel.text(lang)) }
             div.viewtoggle__opts role="group" aria-labelledby="viewtoggle-lbl" {
                 a   .viewtoggle__opt
                     href=(list_href)
+                    rel=[cfg.nofollow.then_some("nofollow")]
                     aria-current=[(view == ViewMode::List).then_some("true")]
                 { (ChromeMsg::ViewOptionList.text(lang)) }
                 a   .viewtoggle__opt
                     href=(grid_href)
+                    rel=[cfg.nofollow.then_some("nofollow")]
                     aria-current=[(view == ViewMode::Grid).then_some("true")]
                 { (ChromeMsg::ViewOptionGrid.text(lang)) }
             }
@@ -707,9 +558,6 @@ fn render_view_toggle(cfg: &ResourceListCfg<'_>, view: ViewMode, lang: &Lang) ->
 
 /// Extract the raw `?sort=` value from `current_query`, if present with a
 /// non-empty value.
-///
-/// Mirrors `query_param_one` in `dsp-incubator cpe/bin/src/router.rs`, which is private to
-/// that file; this crate cannot depend on the host crate.
 fn sort_param(current_query: Option<&str>) -> Option<&str> {
     let q = current_query?;
     for pair in q.split('&') {
@@ -1090,67 +938,44 @@ fn order_label_for_key<'a>(
     }
 }
 
-/// Build the preserved query string for the ordering control's DataStar
-/// `@get` prefix: every param from `current_query` EXCEPT `sort` and `page`
-/// (a sort change always resets to page 1), joined back with `&`. Empty when
-/// nothing is preserved (or `current_query` is `None`).
-fn preserved_query_dropping_sort_and_page(current_query: Option<&str>) -> String {
-    current_query
-        .unwrap_or("")
-        .split('&')
-        .filter(|pair| !pair.is_empty())
-        .filter(|pair| {
-            let k = match pair.find('=') {
-                Some(idx) => &pair[..idx],
-                None => pair,
-            };
-            k != "sort" && k != "page"
-        })
-        .collect::<Vec<_>>()
-        .join("&")
+fn view_mode(grid: bool, current_query: Option<&str>) -> ViewMode {
+    if grid {
+        parse_view_param(current_query)
+    } else {
+        ViewMode::List
+    }
 }
 
-/// Render the ordering control: a
-/// `<form method="get">` (`.orderctl`) with hidden inputs preserving the
-/// current query (minus `sort`/`page`), a `<details id="orderctl">`
-/// disclosure holding the four ordering rows as submit buttons, and a
-/// dedicated `aria-live` status span announcing the current ordering.
-///
-/// `current_sort` is the raw `?sort=` value for this request (`None`/absent/
-/// unrecognized/`class` → the "As curated" row, no `data-active`).
-///
-/// The form contains no text input, so every submit has an explicit
-/// `submitter` — no implicit-submission ambiguity to guard against.
-///
-/// When `cfg.list_id` is `Some`, the `<form>` carries
-/// `data-on:submit__prevent`: a submit closes the panel, refocuses the
-/// summary (both at click time, before the fetch — the user's own dismissal
-/// act, `dsp-incubator cpe/docs/adr/0007-fragment-swaps-are-transient.md`'s
-/// disclosure-widget exception), and fires the `_sort` fragment `@get` with
-/// the clicked row's value (`evt.submitter.value`). When `cfg.list_id` is
-/// `None`, no `data-on:submit__prevent` is emitted and the form is a plain GET.
-///
-/// Only the interpolated `@get` PREFIX goes through `shared-datastar`, never
-/// the composed expression — the static `querySelector('details')`-style
-/// quotes must stay literal; the prefix's own `'` → `%27` is what blocks a
-/// JS-string breakout from a crafted preserved query pair.
-///
-/// The `<details>` always renders WITHOUT an `open` attribute:
-/// the server always renders the panel closed, and a re-render (via the
-/// `_sort` swap, itself inside the swapped `#<list-id>` region) snaps it
-/// shut via Idiomorph removing the absent attribute.
-///
-/// `data-on:focusout`'s guard checks `evt.relatedTarget.tabIndex >= 0`,
-/// not just `!el.contains(evt.relatedTarget)` alone: in
-/// WebKit, a mouse click on a `<button>` row does NOT move focus to that
-/// button — focus lands on the nearest ancestor `main#main` (`tabindex="-1"`,
-/// the skip-link target), which passes the plain `!el.contains(...)` test
-/// (it's outside `<details>`) and closed the panel before the click's own
-/// submit ever landed, silently eating every WebKit row click. A
-/// `tabindex="-1"` element is never a legitimate focus TARGET a visitor
-/// tabbed to on purpose, so excluding it (`tabIndex >= 0`) still closes the
-/// panel on a real Tab-away/click-elsewhere without misfiring on
-/// WebKit's own click-focus quirk.
+fn order_field(list_id: &str, current_sort: Option<&str>) -> Markup {
+    html! {
+        input
+            id={ "sort-" (list_id) }
+            type="hidden"
+            name="sort"
+            value=(decode_query_value(current_sort.unwrap_or("default")));
+    }
+}
+
+fn grid_field() -> Markup {
+    html! {
+        input type="hidden" name="view" value="grid";
+    }
+}
+
+pub fn render_unreadable_list(list_id: Option<&str>, grid: bool, current_query: Option<&str>, lang: &Lang) -> Markup {
+    html! {
+        section.resource-list-section.page id=[list_id] {
+            p.resource-list__empty role="alert" { (ChromeMsg::ListUnavailable.text(lang)) }
+            @if let Some(list_id) = list_id {
+                (order_field(list_id, sort_param(current_query)))
+                @if view_mode(grid, current_query) == ViewMode::Grid { (grid_field()) }
+            }
+        }
+    }
+}
+
+const CHOOSE_ORDER_EXPR: &str = "window.cpe.chooseOrder(el)";
+
 fn render_order_control(
     cfg: &ResourceListCfg<'_>,
     current_sort: Option<&str>,
@@ -1159,107 +984,82 @@ fn render_order_control(
 ) -> Markup {
     let label_text = ChromeMsg::OrderLabel.text(lang);
     let key = normalize_sort_key(current_sort, cfg.order_options);
-    let current_label = order_label_for_key(
-        key,
-        lang,
-        cfg.order_default_label,
-        cfg.order_name_label,
-        cfg.order_name_desc_label,
-        cfg.order_options,
-    );
-    let summary_aria_label = format!("{label_text}: {current_label}");
-    let status_text = format!("{label_text}: {current_label}");
-    let is_active = key != "default";
-    let offered = |row_key: &str| row_key == key || !repeated.iter().any(|r| r == row_key);
-
-    // Hidden inputs: one per raw query PAIR (not a deduped map) except
-    // `sort`/`page`, so a repeated facet key (e.g. `role=R_01&role=R_02`)
-    // round-trips both values. Each key/value is decoded once — the browser
-    // re-encodes hidden inputs on submit, so a raw `q=quantum+cat` would
-    // otherwise re-submit as a literal `+` (see `util::hidden_pairs_dropping`).
-    let hidden_pairs = cpe_core::util::hidden_pairs_dropping(cfg.current_query, &["sort", "page"]);
-
-    // DataStar `data-on:submit__prevent`, built only when the list has a
-    // patch target. PREFIX = "{current_path}/{SORT_FRAGMENT_SEGMENT}?{preserved}"
-    // with a trailing `&` only when `preserved` is non-empty (mirrors
-    // `search_bar::search_fragment_prefix` — today's control emits a stray
-    // `?&`); the runtime JS appends `evt.submitter.value` to `…sort=`.
-    let data_on_submit: Option<String> = cfg.list_id.map(|_| {
-        let preserved_qs = preserved_query_dropping_sort_and_page(cfg.current_query);
-        let prefix = if preserved_qs.is_empty() {
-            format!("{}/{}?", cfg.current_path, SORT_FRAGMENT_SEGMENT)
-        } else {
-            format!("{}/{}?{}&", cfg.current_path, SORT_FRAGMENT_SEGMENT, preserved_qs)
-        };
-        let sort_get = datastar::get(format!("{prefix}sort=")).plus_js("evt.submitter.value");
-        format!(
-            "(document.getElementById('orderctl').open = false, document.getElementById('orderctl').querySelector('summary').focus({{preventScroll: true}}), {sort_get})"
+    let label = |row_key: &str| {
+        order_label_for_key(
+            row_key,
+            lang,
+            cfg.order_default_label,
+            cfg.order_name_label,
+            cfg.order_name_desc_label,
+            cfg.order_options,
         )
-    });
+    };
+    let current_label = label(key);
+    let announced = format!("{label_text}: {current_label}");
+    let active = (key != "default").then_some("true");
+    let rows = BUILTIN_ORDER_KEYS
+        .into_iter()
+        .chain(cfg.order_options.iter().map(|row| row.key))
+        .filter(|row_key| *row_key == key || !repeated.iter().any(|r| r == row_key));
 
-    html! {
-        form
-            .orderctl
-            method="get"
-            action=(cfg.current_path)
-            data-active=[is_active.then_some("true")]
-            data-on:submit__prevent=[data_on_submit]
+    let control = html! {
+        span.viewtoggle__lbl { (label_text) }
+        details
+            #orderctl
+            .orderctl__disc
+            data-preserve-attr="open"
+            data-on:keydown__window=(PICKER_ESCAPE_EXPR)
+            data-on:click__outside="el.open = false"
+            data-on:focusout=(PICKER_FOCUSOUT_EXPR)
         {
-            @for (k, v) in &hidden_pairs {
-                input type="hidden" name=(k) value=(v);
+            summary.orderctl__current aria-label=(announced) {
+                (current_label)
+                span.orderctl__caret aria-hidden="true" { "▾" }
             }
-            span.viewtoggle__lbl { (label_text) }
-            details
-                #orderctl
-                .orderctl__disc
-                data-on:keydown__window=(PICKER_ESCAPE_EXPR)
-                data-on:click__outside="el.open = false"
-                data-on:focusout=(PICKER_FOCUSOUT_EXPR)
-            {
-                summary.orderctl__current aria-label=(summary_aria_label) {
-                    (current_label)
-                    span.orderctl__caret aria-hidden="true" { "▾" }
-                }
-                div.orderctl__panel {
-                    @for row_key in BUILTIN_ORDER_KEYS.into_iter().filter(|row_key| offered(row_key)) {
+            div.orderctl__panel {
+                @for row_key in rows {
+                    @let current = (row_key == key).then_some("true");
+                    @if cfg.list_id.is_some() {
+                        button
+                            .orderctl__opt
+                            type="button"
+                            value=(row_key)
+                            aria-current=[current]
+                            data-on:click=(fetch_view(cfg.current_path).after(CHOOSE_ORDER_EXPR))
+                        { (label(row_key)) }
+                    } @else {
                         button
                             .orderctl__opt
                             type="submit"
                             name="sort"
                             value=(row_key)
-                            aria-current=[(row_key == key).then_some("true")]
-                        {
-                            ({
-                                order_label_for_key(
-                                    row_key,
-                                    lang,
-                                    cfg.order_default_label,
-                                    cfg.order_name_label,
-                                    cfg.order_name_desc_label,
-                                    cfg.order_options,
-                                )
-                            })
-                        }
-                    }
-                    @for row in cfg.order_options.iter().filter(|row| offered(row.key)) {
-                        button
-                            .orderctl__opt
-                            type="submit"
-                            name="sort"
-                            value=(row.key)
-                            aria-current=[(row.key == key).then_some("true")]
-                        { (row.label) }
+                            aria-current=[current]
+                        { (label(row_key)) }
                     }
                 }
             }
-            span
-                #orderctl-status
-                .visually-hidden
-                .orderctl__status
-                aria-live="polite"
-                aria-atomic="true"
-            { (status_text) }
         }
+        span
+            #orderctl-status
+            .visually-hidden
+            .orderctl__status
+            aria-live="polite"
+            aria-atomic="true"
+        { (announced) }
+    };
+
+    match cfg.list_id {
+        Some(list_id) => html! {
+            div.orderctl data-active=[active] { (order_field(list_id, current_sort)) (control) }
+        },
+        None => html! {
+            form.orderctl method="get" action=(cfg.current_path) data-active=[active] {
+                @for (name, value) in hidden_pairs_dropping(cfg.current_query, &["sort", "page"]) {
+                    input type="hidden" name=(name) value=(value);
+                }
+                (control)
+            }
+        },
     }
 }
 
@@ -1310,7 +1110,7 @@ fn render_browse_pager(list: &ResourceListPage, cfg: &ResourceListCfg<'_>, lang:
             // `aria-hidden` — the inert end stays readable, the AT cue is the
             // absence of a link.
             @if let Some(ref h) = prev_href {
-                a.pager__step href=(h) { (prev_word) }
+                a.pager__step href=(h) rel=[cfg.nofollow.then_some("nofollow")] { (prev_word) }
             } @else {
                 span.pager__step aria-disabled="true" { (prev_word) }
             }
@@ -1320,9 +1120,18 @@ fn render_browse_pager(list: &ResourceListPage, cfg: &ResourceListCfg<'_>, lang:
                         @let href = build_pager_href(cfg.current_path, cfg.current_query, n);
                         @let num_aria = pager_page_n(n, lang);
                         @if n == page {
-                            a.pager__num href=(href) aria-label=(num_aria) aria-current="page" { (n) }
+                            a   .pager__num
+                                href=(href)
+                                rel=[cfg.nofollow.then_some("nofollow")]
+                                aria-label=(num_aria)
+                                aria-current="page"
+                            { (n) }
                         } @else {
-                            a.pager__num href=(href) aria-label=(num_aria) { (n) }
+                            a   .pager__num
+                                href=(href)
+                                rel=[cfg.nofollow.then_some("nofollow")]
+                                aria-label=(num_aria)
+                            { (n) }
                         }
                     }
                 }
@@ -1337,7 +1146,7 @@ fn render_browse_pager(list: &ResourceListPage, cfg: &ResourceListCfg<'_>, lang:
             }
             // Next step: active anchor or inert span at last page.
             @if let Some(ref h) = next_href {
-                a.pager__step href=(h) { (next_word) }
+                a.pager__step href=(h) rel=[cfg.nofollow.then_some("nofollow")] { (next_word) }
             } @else {
                 span.pager__step aria-disabled="true" { (next_word) }
             }
@@ -1493,6 +1302,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -1540,6 +1350,7 @@ mod tests {
             current_path: "/incunabula/strips",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "BorderStrip",
@@ -1653,6 +1464,7 @@ mod tests {
             current_path,
             current_query,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -1870,6 +1682,7 @@ mod tests {
             current_path,
             current_query,
             list_id,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -1986,64 +1799,66 @@ mod tests {
         );
     }
 
-    /// `list_id: Some` → `data-on:submit__prevent` present, targets `/_sort?`,
-    /// reads `evt.submitter.value`, closes the panel and refocuses the
-    /// summary.
     #[test]
-    fn order_control_data_on_submit_present_with_list_id() {
-        let cfg = make_sort_cfg("/alice-in-daschland/characters", Some("lang=en"), Some("character-list"));
-        let lang = make_lang("en");
-        let out = render_order_control(&cfg, None, &[], &lang).into_string();
+    fn links_to_other_views_carry_nofollow_only_when_asked() {
+        let list = make_list_page(vec![make_resource("B_1", "Book", "A")], 200, 2, Pagination::PerPage(1));
+        let short = make_list_page(vec![make_resource("B_1", "Book", "A")], 3, 2, Pagination::PerPage(1));
+        let empty = make_list_page(vec![], 0, 1, Pagination::PerPage(1));
+        for nofollow in [true, false] {
+            let cfg = || ResourceListCfg {
+                nofollow,
+                grid: true,
+                narrowed: Some(NarrowedSurface {
+                    no_match_msg: html! {},
+                    no_match_hint: None,
+                    clear_search_href: Some("/x/books"),
+                    clear_all_href: Some("/x/books"),
+                }),
+                ..make_sort_cfg("/x/books", Some("role=R_01"), Some("books"))
+            };
+            for (list, links) in [(&list, 4), (&short, 7), (&empty, 4)] {
+                let out = render_resource_list(list, &cfg(), &make_lang("en")).into_string();
+                let expected = if nofollow { links } else { 0 };
+                assert_eq!(out.matches(r#"href="/x/books"#).count(), links, "{out}");
+                assert_eq!(out.matches(r#" rel="nofollow""#).count(), expected, "{out}");
+            }
+        }
+    }
+
+    #[test]
+    fn in_a_form_an_order_row_asks_for_the_view_and_names_no_field() {
+        let cfg = make_sort_cfg("/x/books", Some("role=R_01&q=hat"), Some("books"));
+        let out = render_order_control(&cfg, None, &[], &make_lang("en")).into_string();
+        assert!(!out.contains("<form") && !out.contains("type=\"submit\""), "{out}");
+        assert_eq!(out.matches("name=").count(), 1, "the order has one field: {out}");
         assert!(
-            out.contains("data-on:submit__prevent=\""),
-            "list_id: Some must emit data-on:submit__prevent (quoted colon \
-             form), got: {out}"
+            out.contains(r#"<input id="sort-books" type="hidden" name="sort" value="default">"#),
+            "{out}"
         );
         assert!(
-            out.contains("/alice-in-daschland/characters/_sort?"),
-            "the expression must target the _sort fragment endpoint, got: {out}"
-        );
-        assert!(
-            out.contains("evt.submitter.value"),
-            "the expression must read evt.submitter.value, got: {out}"
-        );
-        assert!(
-            out.contains("document.getElementById('orderctl').open = false"),
-            "the expression must close the panel at click time, got: {out}"
-        );
-        assert!(
-            out.contains("querySelector('summary').focus"),
-            "the expression must refocus the summary at click time, got: {out}"
+            out.contains(
+                r#"data-on:click="(window.cpe.chooseOrder(el), @get('/x/books/_browse', {contentType: 'form'}))""#
+            ),
+            "{out}"
         );
     }
 
-    /// `list_id: None` → no `data-on:submit__prevent` — the form is a plain
-    /// GET.
     #[test]
-    fn order_control_no_data_on_submit_without_list_id() {
-        let cfg = make_sort_cfg("/alice-in-daschland/characters", Some("lang=en"), None);
-        let lang = make_lang("en");
-        let out = render_order_control(&cfg, None, &[], &lang).into_string();
-        assert!(
-            !out.contains("data-on:submit__prevent"),
-            "list_id: None must NOT emit data-on:submit__prevent, got: {out}"
-        );
+    fn in_a_form_the_order_field_keeps_a_value_no_row_has() {
+        let cfg = make_sort_cfg("/x/books", Some("sort=class"), Some("books"));
+        let out = render_order_control(&cfg, Some("class"), &[], &make_lang("en")).into_string();
+        assert!(out.contains(r#"name="sort" value="class""#), "{out}");
     }
 
-    /// No stray `?&` in the `@get` prefix when nothing is preserved.
     #[test]
-    fn order_control_prefix_has_no_stray_query_ampersand_when_nothing_preserved() {
-        let cfg = make_sort_cfg("/alice-in-daschland/characters", None, Some("character-list"));
-        let lang = make_lang("en");
-        let out = render_order_control(&cfg, None, &[], &lang).into_string();
+    fn without_a_form_around_it_the_order_control_is_one() {
+        let cfg = make_sort_cfg("/x/books", Some("lang=en"), None);
+        let out = render_order_control(&cfg, None, &[], &make_lang("en")).into_string();
         assert!(
-            !out.contains("?&"),
-            "an empty preserved query must not leave a stray '?&', got: {out}"
+            out.contains(r#"<form class="orderctl" method="get" action="/x/books""#),
+            "{out}"
         );
-        assert!(
-            out.contains("/alice-in-daschland/characters/_sort?sort='"),
-            "with nothing preserved the prefix must end directly in '?sort=', got: {out}"
-        );
+        assert!(!out.contains("data-on:click="), "{out}");
     }
 
     /// Hidden inputs are emitted per raw query PAIR (not deduped) — a repeated
@@ -2240,47 +2055,6 @@ mod tests {
         assert!(
             out.contains(r#"action="/alice-in-daschland/characters""#),
             "action must equal current_path, got: {out}"
-        );
-    }
-
-    /// The expression uses `document.getElementById('orderctl')`, never
-    /// `el.querySelector` — the panel is looked up by id, not relative to the
-    /// form (`HTMLFormElement`'s named-property getter hazard).
-    #[test]
-    fn order_control_uses_get_element_by_id_not_el_query_selector() {
-        let cfg = make_sort_cfg("/alice/characters", None, Some("character-list"));
-        let lang = make_lang("en");
-        let out = render_order_control(&cfg, None, &[], &lang).into_string();
-        assert!(
-            out.contains("document.getElementById('orderctl')"),
-            "must look up the panel via getElementById('orderctl'), got: {out}"
-        );
-        assert!(
-            !out.contains("el.querySelector('details')"),
-            "must NOT look up the panel via el.querySelector, got: {out}"
-        );
-    }
-
-    /// A preserved pair containing `'` appears as `%27` inside
-    /// `data-on:submit__prevent` (the interpolated PREFIX is escaped),
-    /// while the static `querySelector('summary')` quotes stay literal (the
-    /// composed expression itself is never re-escaped).
-    #[test]
-    fn order_control_prefix_quote_is_percent_encoded_but_static_quotes_stay_literal() {
-        let cfg = make_sort_cfg("/alice/characters", Some("q=alice's"), Some("character-list"));
-        let lang = make_lang("en");
-        let out = render_order_control(&cfg, None, &[], &lang).into_string();
-        assert!(
-            out.contains("alice%27s"),
-            "the preserved pair's ' must be percent-encoded to %27, got: {out}"
-        );
-        assert!(
-            out.contains("querySelector('summary')"),
-            "the static querySelector('summary') quotes must stay literal, got: {out}"
-        );
-        assert!(
-            out.contains("getElementById('orderctl')"),
-            "the static getElementById('orderctl') quotes must stay literal, got: {out}"
         );
     }
 
@@ -2606,6 +2380,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -2690,6 +2465,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("lang=en"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -2728,6 +2504,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -2766,6 +2543,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("lang=de"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -2804,6 +2582,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -2841,6 +2620,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -2873,6 +2653,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -2924,6 +2705,7 @@ mod tests {
             current_path: "/alice-in-daschland/locations",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Location",
@@ -2979,6 +2761,7 @@ mod tests {
             current_path: "/alice-in-daschland/locations",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Location",
@@ -3013,15 +2796,6 @@ mod tests {
         );
     }
 
-    /// (g) Composed: `list_id: Some` (DataStar-enhanced sort control) + a
-    /// facet-narrowed list (`unfiltered_total: Some(54)`, `total: 8`) + an
-    /// active `?sort=` value in `current_query` — the three
-    /// browse-surface features rendered together through the public
-    /// `render_resource_list` entry point. `surf_head_shows_n_of_m_when_narrowed`
-    /// and `order_control_data_on_submit_present_with_list_id` each exercise one
-    /// of these in isolation (against `render_surf_head`/`render_order_control`
-    /// directly); this snapshot closes the gap of never exercising both
-    /// together through the composed renderer.
     #[test]
     fn snapshot_resource_list_narrowed_with_sort_and_list_id() {
         let routes = make_routes();
@@ -3041,11 +2815,9 @@ mod tests {
         let cfg = ResourceListCfg {
             links: Some(resolver),
             current_path: "/alice-in-daschland/characters",
-            // An active facet (`role=n1`) plus a live sort choice (`sort=name`):
-            // the ordering control's `data-on:submit__prevent` must preserve
-            // `role=n1` while dropping `sort`/`page` from the `@get` prefix.
             current_query: Some("role=n1&sort=name"),
             list_id: Some("character-list"),
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -3068,16 +2840,6 @@ mod tests {
         assert!(
             out.contains("8 of 54"),
             "narrowed + list_id: Some composition must still show 'N of M', got: {out}"
-        );
-        assert!(
-            out.contains("/alice-in-daschland/characters/_sort?role=n1&amp;sort='"),
-            "data-on:submit__prevent @get must preserve the active facet (role=n1) \
-             and target _sort, got: {out}"
-        );
-        assert!(
-            out.contains("evt.submitter.value"),
-            "data-on:submit__prevent must read the live-picked sort value \
-             via evt.submitter.value, got: {out}"
         );
         insta::assert_snapshot!(out);
     }
@@ -3131,7 +2893,7 @@ mod tests {
         let lang = make_lang("en");
         let out = render_resource_list(&list, &cfg, &lang).into_string();
         assert!(
-            out.contains(r#"value="default" aria-current="true">By date</button>"#),
+            out.contains(r#"value="default" aria-current="true" data-on:click="(window.cpe.chooseOrder(el), @get('/incunabula/books/_browse', {contentType: 'form'}))">By date</button>"#),
             "the default row must carry the override label, got: {out}"
         );
         assert!(
@@ -3244,7 +3006,7 @@ mod tests {
         let lang = make_lang("en");
         let cfg = ResourceListCfg {
             order_options: &DECLARED_ROWS,
-            ..make_sort_cfg("/incunabula/books", Some("role=n1&sort=date&page=3"), Some("book-list"))
+            ..make_sort_cfg("/incunabula/books", Some("role=n1&sort=date&page=3"), None)
         };
         let out = render_order_control(&cfg, Some("date"), &[], &lang).into_string();
         assert!(out.contains(r#"type="hidden" name="role" value="n1""#), "got: {out}");
@@ -3275,6 +3037,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -3327,6 +3090,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("lang=en"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -4000,6 +3764,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: Some(&ResolvedGloss::Property("description")),
             chips: &chips,
             class: "Character",
@@ -4043,6 +3808,7 @@ mod tests {
             current_path: "/hdm/performances",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &chips,
             class: "Performance",
@@ -4094,6 +3860,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -4133,13 +3900,6 @@ mod tests {
             .expect("test helper is only ever called with an active query")
     }
 
-    /// Build a `NarrowedSurface` — the
-    /// literal stand-in for what `SearchFragmentSurface::narrowed_surface`
-    /// would have resolved. `query_active` gates the hint/clear-search fields
-    /// exactly like `NarrowedSurface::build` does for real, AND selects
-    /// between the two message stand-ins (so a filters-only test doesn't
-    /// render a message that references a query it doesn't have);
-    /// `clear_all_href` gates the "filters active" side.
     fn make_narrowed_surface<'a>(query_active: bool, clear_all_href: Option<&'a str>) -> NarrowedSurface<'a> {
         let no_match_msg = if query_active {
             html! {
@@ -4175,6 +3935,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("q=rab"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -4224,6 +3985,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("q=rab"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -4278,6 +4040,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("q=xyzzy&role=R_01"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -4329,6 +4092,7 @@ mod tests {
             current_path: "/alice-in-daschland/chapters",
             current_query: Some("q=xyzzy"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Character",
@@ -4374,6 +4138,7 @@ mod tests {
             current_path,
             current_query,
             list_id: None,
+            nofollow: false,
             gloss: Some(&ResolvedGloss::Property("description")),
             chips: &[],
             class_labels: &[],
@@ -4699,6 +4464,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class_labels: &[],
@@ -4760,6 +4526,7 @@ mod tests {
             current_path: "/incunabula/strips",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class_labels: &[],
@@ -4802,6 +4569,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class_labels: &[],
@@ -4835,6 +4603,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: Some(&ResolvedGloss::Property("description")),
             chips: &[],
             class_labels: &[],
@@ -4878,6 +4647,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class_labels: &[],
@@ -4923,6 +4693,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: Some(&ResolvedGloss::Property("description")),
             chips: &[],
             class_labels: &[],
@@ -4955,6 +4726,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class_labels: &[],
@@ -4994,6 +4766,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: None,
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class_labels: &[],
@@ -5035,14 +4808,6 @@ mod tests {
     }
 
     // ── Preserved-query assertions ────────────────────────────────
-
-    /// `preserved_query_dropping_sort_and_page` must preserve `view` (it only
-    /// drops `sort`/`page`).
-    #[test]
-    fn preserved_query_dropping_sort_and_page_preserves_view() {
-        let qs = preserved_query_dropping_sort_and_page(Some("view=grid&sort=name&page=2"));
-        assert_eq!(qs, "view=grid");
-    }
 
     /// The view toggle's own hrefs (built via `drop_query_param`/
     /// `override_query_param`) preserve every other param — covered above by
@@ -5120,6 +4885,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("view=grid"),
             list_id: None,
+            nofollow: false,
             gloss: Some(&ResolvedGloss::Property("description")),
             chips: &[],
             class_labels: &[],
@@ -5155,6 +4921,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("view=grid"),
             list_id: None,
+            nofollow: false,
             gloss: Some(&ResolvedGloss::Property("description")),
             chips: &[],
             class_labels: &[],
@@ -5188,6 +4955,7 @@ mod tests {
             current_path: "/alice-in-daschland/characters",
             current_query: Some("view=grid"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class_labels: &[],
@@ -5232,6 +5000,7 @@ mod tests {
             current_path: "/alice-in-daschland/locations",
             current_query: Some("location-type=lt-wonderland"),
             list_id: None,
+            nofollow: false,
             gloss: None,
             chips: &[],
             class: "Location",

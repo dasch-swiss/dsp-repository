@@ -21,6 +21,7 @@ pub fn get(path: impl Into<String>) -> Get {
         tail_js: None,
         retry_never: false,
         form: false,
+        form_id: None,
         guard: None,
         before: None,
     }
@@ -38,6 +39,7 @@ pub struct Get {
     tail_js: Option<&'static str>,
     retry_never: bool,
     form: bool,
+    form_id: Option<&'static str>,
     guard: Option<&'static str>,
     before: Option<&'static str>,
 }
@@ -66,6 +68,14 @@ impl Get {
     /// go into the query string.
     pub fn form(mut self) -> Self {
         self.form = true;
+        self
+    }
+
+    /// [`Get::form`] for a control that stands outside its form's element and belongs to it
+    /// through its `form` attribute: names the form by its `id`.
+    pub fn form_with_id(mut self, id: &'static str) -> Self {
+        self.form = true;
+        self.form_id = Some(id);
         self
     }
 
@@ -103,10 +113,13 @@ impl fmt::Display for Get {
         }
         let mut options = Vec::new();
         if self.form {
-            options.push("contentType: 'form'");
+            options.push("contentType: 'form'".to_owned());
+        }
+        if let Some(id) = self.form_id {
+            options.push(format!("selector: '#{id}'"));
         }
         if self.retry_never {
-            options.push("retry: 'never', retryMaxCount: 0");
+            options.push("retry: 'never', retryMaxCount: 0".to_owned());
         }
         if !options.is_empty() {
             write!(f, ", {{{}}}", options.join(", "))?;
@@ -346,6 +359,14 @@ mod tests {
     #[test]
     fn get_form() {
         assert_eq!(get("/x").form().to_string(), "@get('/x', {contentType: 'form'})");
+    }
+
+    #[test]
+    fn get_form_with_id_names_the_form() {
+        assert_eq!(
+            get("/x").form_with_id("filters").to_string(),
+            "@get('/x', {contentType: 'form', selector: '#filters'})"
+        );
     }
 
     #[test]

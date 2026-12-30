@@ -2,6 +2,7 @@ use maud::{html, Markup};
 use mosaic_tiles::icon::{icon, IconSearch};
 use shared_datastar as datastar;
 
+use super::project_filters_content::FILTER_FORM_ID;
 use crate::domain::ProjectQuery;
 
 /// Keyboard navigation for the search-results dropdown.
@@ -39,46 +40,40 @@ if (idx >= 0 && items[idx]) {\
   items[idx].classList.remove('hover:bg-neutral-100');\
 }";
 
-/// Project search input with Datastar-driven autocomplete.
-///
-/// `data-bind:search` two-way-binds the `search` signal; `data-on:input`
-/// (debounced) triggers `@get`. The server reads the `search` signal and
-/// returns results as a PatchElements SSE event. Keyboard navigation uses
-/// native JS via `onkeydown`. Enter submits the plain GET form, which loads
-/// the searched list.
+/// The search box with its suggestions. It is a field of the facet form (`form`), so a search
+/// and its suggestions keep the checked filters, and a changed filter keeps the term.
 pub fn project_search_input(query: &ProjectQuery) -> Markup {
-    let suggestions = datastar::get("/dpe/projects/search");
+    let suggestions = datastar::get("/dpe/projects/search").form_with_id(FILTER_FORM_ID);
     html! {
-        form method="get" action="/dpe/projects" {
-            div class="relative flex-1" data-signals="{_suggesting: false}" {
-                label
-                    class="flex w-full items-center gap-2 rounded-md border border-neutral-300 bg-white h-10 px-3 focus-within:border-primary-600 focus-within:ring-1 focus-within:ring-primary-600"
-                {
-                    (icon(IconSearch, "w-4 h-4 opacity-50 shrink-0"))
-                    input
-                        type="search"
-                        name="search"
-                        value=(query.search())
-                        placeholder="Search projects..."
-                        aria-label="Search projects"
-                        class="grow min-w-0 bg-transparent outline-none text-sm/[1.5] text-neutral-950"
-                        role="combobox"
-                        aria-autocomplete="list"
-                        aria-controls="search-results"
-                        aria-expanded="false"
-                        data-attr:aria-expanded="$_suggesting && $search.length > 0 ? 'true' : 'false'"
-                        data-bind:search
-                        "data-on:input__debounce.300ms"=(suggestions)
-                        data-on:input="$_suggesting = true"
-                        "data-on:blur__debounce.200ms"="$_suggesting = false"
-                        onkeydown=(SEARCH_KEYBOARD_NAV);
-                }
-                div id="search-results"
-                    role="listbox"
-                    aria-label="Search results"
-                    data-show="$_suggesting && $search.length > 0"
-                    class="absolute top-full left-0 right-0 mt-1 bg-white border border-neutral-200 rounded-lg shadow-lg z-[100] p-2" {}
+        div class="relative flex-1" data-signals="{_suggesting: false}" {
+            label
+                class="flex w-full items-center gap-2 rounded-md border border-neutral-300 bg-white h-10 px-3 focus-within:border-primary-600 focus-within:ring-1 focus-within:ring-primary-600"
+            {
+                (icon(IconSearch, "w-4 h-4 opacity-50 shrink-0"))
+                input
+                    type="search"
+                    name="search"
+                    form=(FILTER_FORM_ID)
+                    value=(query.search())
+                    placeholder="Search projects..."
+                    aria-label="Search projects"
+                    class="grow min-w-0 bg-transparent outline-none text-sm/[1.5] text-neutral-950"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-controls="search-results"
+                    aria-expanded="false"
+                    data-attr:aria-expanded="$_suggesting && $_search.length > 0 ? 'true' : 'false'"
+                    data-bind:_search
+                    "data-on:input__debounce.300ms"=(suggestions)
+                    data-on:input="$_suggesting = true"
+                    "data-on:blur__debounce.200ms"="$_suggesting = false"
+                    onkeydown=(SEARCH_KEYBOARD_NAV);
             }
+            div id="search-results"
+                role="listbox"
+                aria-label="Search results"
+                data-show="$_suggesting && $_search.length > 0"
+                class="absolute top-full left-0 right-0 mt-1 bg-white border border-neutral-200 rounded-lg shadow-lg z-[100] p-2" {}
         }
     }
 }
@@ -88,26 +83,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn renders_form_with_get_fallback() {
+    fn is_a_field_of_the_facet_form() {
         let out = project_search_input(&ProjectQuery::default()).into_string();
-        assert!(out.contains(r#"<form method="get" action="/dpe/projects">"#), "{out}");
-        assert!(out.contains(r#"name="search""#), "{out}");
+        assert!(out.contains(r#"name="search" form="project-filters""#), "{out}");
+        assert!(!out.contains("<form"), "{out}");
         assert!(out.contains(r#"role="combobox""#), "{out}");
     }
 
     #[test]
     fn holds_the_term_the_list_was_searched_with() {
         let out = project_search_input(&ProjectQuery::from_query_str("search=%22a%22+b")).into_string();
-        assert!(out.contains(r#"name="search" value="&quot;a&quot; b""#), "{out}");
+        assert!(
+            out.contains(r#"name="search" form="project-filters" value="&quot;a&quot; b""#),
+            "{out}"
+        );
     }
 
     #[test]
     fn preserves_datastar_bindings_verbatim() {
         let out = project_search_input(&ProjectQuery::default()).into_string();
-        assert!(out.contains("data-bind:search"), "{out}");
+        assert!(out.contains("data-bind:_search"), "{out}");
         // Dotted attribute name survives as a literal name (not an escaped value).
         assert!(
-            out.contains(r#"data-on:input__debounce.300ms="@get('/dpe/projects/search')""#),
+            out.contains(r#"data-on:input__debounce.300ms="@get('/dpe/projects/search', {contentType: 'form', selector: '#project-filters'})""#),
             "{out}"
         );
         assert!(out.contains(r#"data-on:input="$_suggesting = true""#), "{out}");
@@ -124,7 +122,7 @@ mod tests {
         // Maud HTML-escapes literal attribute values (`&`→`&amp;`, `>`→`&gt;`);
         // the browser decodes them back when Datastar reads the expression.
         assert!(
-            out.contains(r#"data-show="$_suggesting &amp;&amp; $search.length &gt; 0""#),
+            out.contains(r#"data-show="$_suggesting &amp;&amp; $_search.length &gt; 0""#),
             "{out}"
         );
     }

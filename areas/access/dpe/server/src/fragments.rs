@@ -11,10 +11,9 @@ use axum::extract::{Path, RawQuery, State};
 use axum::http::StatusCode;
 use axum::response::sse::{Event, Sse};
 use axum::response::IntoResponse;
-use datastar::axum::ReadSignals;
 use datastar::prelude::{ExecuteScript, PatchElements};
 use dpe_core::Page;
-use dpe_web::domain::{get_contributors, get_project, list_projects, ProjectQuery};
+use dpe_web::domain::{filter_and_paginate, get_contributors, get_project, ProjectQuery};
 use dpe_web::pages::project::components::project_details_tabs::{find_tab, has_publications, project_tabs};
 use dpe_web::pages::projects::components::project_filters_content::filters_clear_slot;
 use dpe_web::pages::projects::components::project_results::{project_results, results_count_text};
@@ -92,16 +91,11 @@ pub async fn tab_fragment_handler(
 
 // --- Search Fragment Handler ---
 
-#[derive(Deserialize)]
-pub struct SearchSignals {
-    pub search: String,
-}
-
 /// SSE fragment handler for project search autocomplete.
 ///
 /// Returns search results as a Datastar PatchElements event targeting
-/// `#search-results`. Called by the `data-on:input__debounce` on the search
-/// input.
+/// `#search-results`. Datastar sends the facet form's fields, the search box among them, so
+/// the suggestions, their count and the "Search for" link keep the checked filters.
 #[tracing::instrument(
     skip_all,
     fields(
@@ -111,30 +105,22 @@ pub struct SearchSignals {
 )]
 pub async fn search_fragment_handler(
     State(state): State<AppState>,
-    ReadSignals(signals): ReadSignals<SearchSignals>,
+    RawQuery(raw): RawQuery,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, StatusCode> {
-    let search = signals.search.trim().to_string();
+    let query = ProjectQuery::from_query_str(raw.as_deref().unwrap_or_default());
+    let search = query.search().trim().to_string();
     if search.len() > 200 {
         return Err(StatusCode::BAD_REQUEST);
     }
 
-    let results = if search.is_empty() {
+    let query = ProjectQuery { search: Some(search), page: None, ..query };
+    let results = if query.search().is_empty() {
         Page { items: vec![], nr_pages: 0, total_items: 0 }
     } else {
-        list_projects(
-            None,                 // ongoing
-            None,                 // finished
-            Some(search.clone()), // search
-            None,                 // page
-            Some(5),              // page_size
-            None,                 // type_of_data
-            None,                 // data_language
-            None,                 // access_rights
-            state.corpus,
-        )
+        filter_and_paginate(state.corpus.all_projects(), &query, Some(5))
     };
 
-    let html = render_search_results(&search, &results);
+    let html = render_search_results(&query, &results);
 
     let patch = PatchElements::new(html)
         .selector("#search-results")
@@ -189,7 +175,7 @@ pub async fn results_fragment_handler(
 
 /// Render the search-results dropdown content. The query echo is a plain,
 /// auto-escaped Maud splice — never `PreEscaped` (it is user-controlled).
-fn render_search_results(query: &str, results: &Page) -> String {
+fn render_search_results(query: &ProjectQuery, results: &Page) -> String {
     if results.items.is_empty() {
         return html! {
             p class="text-sm text-neutral-500 px-2 py-1" { "No results" }
@@ -197,7 +183,6 @@ fn render_search_results(query: &str, results: &Page) -> String {
         .into_string();
     }
 
-    let encoded_query = urlencoding::encode(query);
     html! {
         ul role="listbox" {
             @for p in &results.items {
@@ -212,11 +197,17 @@ fn render_search_results(query: &str, results: &Page) -> String {
             }
         }
         div class="border-t border-neutral-200 mt-1 pt-1" {
-            a   href=(format!("/dpe/projects?search={encoded_query}"))
+            a   href=(format!("/dpe/projects{}", query.to_query_string()))
                 class="flex items-center gap-2 px-2 py-1 hover:bg-neutral-100 rounded text-sm text-neutral-500"
             {
                 (icon(IconSearch, "w-4 h-4"))
-                (format!("Search for \"{query}\" ({} results)", results.total_items))
+                ({
+                    format!(
+                        "Search for \"{}\" ({} results)",
+                        query.search(),
+                        results.total_items,
+                    )
+                })
             }
         }
     }
@@ -264,7 +255,7 @@ mod tests {
     #[test]
     fn search_results_empty_renders_no_results() {
         let page = Page { items: vec![], nr_pages: 0, total_items: 0 };
-        let html = render_search_results("anything", &page);
+        let html = render_search_results(&ProjectQuery::from_query_str("search=anything"), &page);
         assert!(html.contains("No results"), "{html}");
     }
 
@@ -274,7 +265,11 @@ mod tests {
         let page = Page { items: vec![], nr_pages: 0, total_items: 0 };
         // Empty items short-circuits, so use a non-empty page to reach the echo.
         let page = Page { items: vec![sample_project()], ..page };
-        let html = render_search_results(r#"<img src=x onerror=alert(1)>"#, &page);
+        let query = ProjectQuery {
+            search: Some("<img src=x onerror=alert(1)>".to_string()),
+            ..Default::default()
+        };
+        let html = render_search_results(&query, &page);
         assert!(!html.contains("<img src=x"), "raw script must not appear: {html}");
         assert!(html.contains("&lt;img src=x"), "query must be escaped: {html}");
     }
@@ -675,6 +670,30 @@ mod tests {
             .map(|v| v.to_str().unwrap().to_string());
         let body = response.into_body().collect().await.unwrap().to_bytes();
         (status, content_type, String::from_utf8_lossy(&body).into_owned())
+    }
+
+    #[tokio::test]
+    async fn search_fragment_keeps_the_filters_in_the_link_and_the_count() {
+        let count = |body: &str| {
+            let rest = &body[body.find("&quot; (").expect("the search link") + 8..];
+            rest[..rest.find(' ').unwrap()].parse::<i32>().unwrap()
+        };
+        let (status, _, all) = results_body("/dpe/projects/search?search=+basel+").await;
+        assert_eq!(status, AxumStatusCode::OK);
+        assert!(all.contains(r#"href="/dpe/projects?search=basel""#), "{all}");
+
+        let (_, _, ongoing) = results_body("/dpe/projects/search?ongoing=true&search=basel").await;
+        assert!(
+            ongoing.contains(r#"href="/dpe/projects?ongoing=true&amp;search=basel""#),
+            "{ongoing}"
+        );
+        assert!(count(&ongoing) < count(&all), "{ongoing}");
+    }
+
+    #[tokio::test]
+    async fn search_fragment_suggests_nothing_without_a_term() {
+        let (_, _, body) = results_body("/dpe/projects/search?ongoing=true&search=+").await;
+        assert!(body.contains("No results"), "{body}");
     }
 
     #[tokio::test]

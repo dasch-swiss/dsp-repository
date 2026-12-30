@@ -234,7 +234,8 @@ These are knowingly undecided. Silence elsewhere on this page is not a decision 
 - **Type-ahead answers out of order.** Datastar cancels a request in flight only when a new one has the same
   method and URL. A type-ahead whose query is in the URL is not cancelled, so an older answer can arrive last.
   One whose query is a form field (`contentType: 'form'`) is: the fields are not part of that key. CPE's browse form
-  works this way (`docs/src/cpe/component-library.md`, *The Browse Form*); whether the others should is open.
+  works this way (`docs/src/cpe/component-library.md`, *The Browse Form*), and so does DPE's search box; whether
+  the others should is open.
 - **Retry on reads.** DaTEI states `retry: 'never'` on every `@get`; the other apps keep Datastar's default.
 - **Unexpected failures.** What the user sees when a fragment request ends in a `5xx` or the network fails.
 - **Focus after a morph.** The mechanism that focuses a patched element without server-sent script.
@@ -251,7 +252,7 @@ These are knowingly undecided. Silence elsewhere on this page is not a decision 
 | Several patches per answer, with scripts | DPE, CPE | DEV-8655, DEV-8656 |
 | The URL is written from script | DPE tabs and facets, CPE reader, DaTEI filter and image viewer | DEV-8659 |
 | A layout preference is carried in the URL | DaTEI's `pane=off` | DEV-8723 |
-| Signals without the `_` prefix | CPE record viewer; DPE `search` | DEV-8675 |
+| Signals without the `_` prefix | CPE record viewer | DEV-8675 |
 | Signal values written as JavaScript literals | CPE | DEV-8663 |
 | Long expressions and native `on*` handlers | DPE search and tabs, CPE viewer controls, Mosaic combobox | DEV-8662 |
 | Writes without `retry: 'never'` | editor | DEV-8678 |

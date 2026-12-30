@@ -12,4 +12,4 @@ pub mod projects;
 
 pub use contributors::get_contributors;
 pub use project::ProjectQuery;
-pub use projects::{get_project, list_data_languages, list_projects, list_type_of_data};
+pub use projects::{filter_and_paginate, get_project, list_data_languages, list_type_of_data};

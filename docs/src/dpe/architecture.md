@@ -117,6 +117,11 @@ URLs that people share (see [Operations](./operations.md#crawlers)).
   so it is announced), and sends `history.replaceState` to `/dpe/projects` plus
   `ProjectQuery::to_query_string()`. That string percent-encodes every value, so it needs no JS escaping.
   The form itself is never patched, so focus stays on the toggled checkbox.
+- **The search box is a field of the same form.** It stands above the results and names the form in its
+  `form` attribute. Its suggestions come from `/dpe/projects/search` with the form's fields
+  (`form_with_id`), so their count and the "Search for" link keep the checked filters. Enter navigates to
+  the page the fields describe. Datastar cancels a form's native submit while one of its requests is
+  running, so the form's `submit` handler calls `el.submit()`.
 - **No Apply button.** The form has no submit button; every change fetches the results. A filtered URL
   opened directly renders the full page with its boxes checked.
 - **The mobile panel is the same form.** Below `lg` the sidebar is a slide-in panel. The trigger and Close

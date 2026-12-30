@@ -105,7 +105,7 @@ Maud view library — a plain `lib` crate of page and component functions return
 
 - **Pages**: `home`, `about`, `project`, `projects` (with filters and pagination)
 - **Components**: navbar, footer, project cards, tab panels, search input — small `fn -> Markup` partials
-- **Data access**: loaders and resolvers (`get_project`, `list_projects`, `get_contributors`) as plain functions over `dpe-core`
+- **Data access**: loaders and resolvers (`get_project`, `filter_and_paginate`, `get_contributors`) as plain functions over `dpe-core`
 
 Imports `shared-metadata` and `dpe-core` types directly; depends on `maud`, `mosaic-tiles` and `shared-datastar`, which builds its Datastar actions. No Leptos, no WASM, no `cdylib`/`hydrate`/`ssr` features.
 

@@ -42,7 +42,8 @@ position, the focus or what they typed.
 
 **Refine in place** covers tabs, facets, type-ahead search, paging inside a reader and lazy sections. The
 control keeps a real `href` or form `action`, so a modified click (Cmd, Ctrl, Shift, middle button) opens the
-view in a new tab and a crawler can follow it. Only a plain primary click is intercepted.
+view in a new tab and a crawler can follow it. Only a plain primary click is intercepted:
+`data-on:click=(datastar::plain_click(action))`, without `__prevent`.
 
 **Write** is always a `POST`, and the data travels as form fields (`contentType: 'form'`), never as signals.
 The answer is the re-rendered region, also when the write is refused: the region then carries the messages and
@@ -233,7 +234,8 @@ These are knowingly undecided. Silence elsewhere on this page is not a decision 
 - **Type-ahead answers out of order.** Datastar cancels a request in flight only when a new one has the same
   method and URL. A type-ahead whose query is in the URL is not cancelled, so an older answer can arrive last.
   One whose query is a form field (`contentType: 'form'`) is: the fields are not part of that key. CPE's browse form
-  works this way (`docs/src/cpe/component-library.md`, *The Browse Form*); whether the others should is open.
+  works this way (`docs/src/cpe/component-library.md`, *The Browse Form*), and so does DPE's search box; whether
+  the others should is open.
 - **Retry on reads.** DaTEI states `retry: 'never'` on every `@get`; the other apps keep Datastar's default.
 - **Unexpected failures.** What the user sees when a fragment request ends in a `5xx` or the network fails.
 - **Focus after a morph.** The mechanism that focuses a patched element without server-sent script.
@@ -250,8 +252,7 @@ These are knowingly undecided. Silence elsewhere on this page is not a decision 
 | Several patches per answer, with scripts | DPE, CPE | DEV-8655, DEV-8656 |
 | The URL is written from script | DPE tabs and facets, CPE reader, DaTEI filter and image viewer | DEV-8659 |
 | A layout preference is carried in the URL | DaTEI's `pane=off` | DEV-8723 |
-| Modified clicks are swallowed | DPE tabs, CPE pager | DEV-8175 |
-| Signals without the `_` prefix | CPE record viewer; DPE `search` | DEV-8675 |
+| Signals without the `_` prefix | CPE record viewer | DEV-8675 |
 | Signal values written as JavaScript literals | CPE | DEV-8663 |
 | Long expressions and native `on*` handlers | DPE search and tabs, CPE viewer controls, Mosaic combobox | DEV-8662 |
 | Writes without `retry: 'never'` | editor | DEV-8678 |

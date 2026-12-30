@@ -9,7 +9,8 @@
 //! They do not implement `maud::Render` and do not escape HTML: Maud escapes
 //! the splice. Signal and JS expressions are deliberately not typed: every
 //! piece of JavaScript a builder takes is a `&'static str`, so no runtime
-//! value can reach the expression outside an encoded path.
+//! value can reach the expression outside an encoded path. [`plain_click`] is
+//! the exception: it wraps an expression its caller has built.
 
 use std::fmt;
 
@@ -20,6 +21,7 @@ pub fn get(path: impl Into<String>) -> Get {
         tail_js: None,
         retry_never: false,
         form: false,
+        form_id: None,
         guard: None,
         before: None,
     }
@@ -37,6 +39,7 @@ pub struct Get {
     tail_js: Option<&'static str>,
     retry_never: bool,
     form: bool,
+    form_id: Option<&'static str>,
     guard: Option<&'static str>,
     before: Option<&'static str>,
 }
@@ -65,6 +68,14 @@ impl Get {
     /// go into the query string.
     pub fn form(mut self) -> Self {
         self.form = true;
+        self
+    }
+
+    /// [`Get::form`] for a control that stands outside its form's element and belongs to it
+    /// through its `form` attribute: names the form by its `id`.
+    pub fn form_with_id(mut self, id: &'static str) -> Self {
+        self.form = true;
+        self.form_id = Some(id);
         self
     }
 
@@ -102,10 +113,13 @@ impl fmt::Display for Get {
         }
         let mut options = Vec::new();
         if self.form {
-            options.push("contentType: 'form'");
+            options.push("contentType: 'form'".to_owned());
+        }
+        if let Some(id) = self.form_id {
+            options.push(format!("selector: '#{id}'"));
         }
         if self.retry_never {
-            options.push("retry: 'never', retryMaxCount: 0");
+            options.push("retry: 'never', retryMaxCount: 0".to_owned());
         }
         if !options.is_empty() {
             write!(f, ", {{{}}}", options.join(", "))?;
@@ -115,6 +129,29 @@ impl fmt::Display for Get {
             f.write_str(")")?;
         }
         Ok(())
+    }
+}
+
+/// The `data-on:click` (never `__prevent`) of a link that changes the page in place: runs
+/// `action`, one JS expression, for a plain primary click and leaves any other to the browser.
+pub fn plain_click(action: impl fmt::Display) -> PlainClick {
+    PlainClick { action: action.to_string() }
+}
+
+/// The expression [`plain_click`] builds.
+#[derive(Debug, Clone)]
+pub struct PlainClick {
+    action: String,
+}
+
+impl fmt::Display for PlainClick {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "evt.button === 0 && !evt.shiftKey && !evt.ctrlKey && !evt.altKey && !evt.metaKey \
+             && (evt.preventDefault(), {})",
+            self.action
+        )
     }
 }
 
@@ -325,6 +362,14 @@ mod tests {
     }
 
     #[test]
+    fn get_form_with_id_names_the_form() {
+        assert_eq!(
+            get("/x").form_with_id("filters").to_string(),
+            "@get('/x', {contentType: 'form', selector: '#filters'})"
+        );
+    }
+
+    #[test]
     fn get_form_and_retry_never_share_one_options_object_in_either_order() {
         let expected = "@get('/dpe/projects/results', {contentType: 'form', retry: 'never', retryMaxCount: 0})";
         assert_eq!(get("/dpe/projects/results").form().retry_never().to_string(), expected);
@@ -366,6 +411,15 @@ mod tests {
         );
         assert_eq!(get("/s").when("ok()").to_string(), "ok() && (@get('/s'))");
         assert_eq!(get("/s").after("show()").to_string(), "(show(), @get('/s'))");
+    }
+
+    #[test]
+    fn plain_click_takes_over_only_an_unmodified_primary_click() {
+        assert_eq!(
+            plain_click(get("/x")).to_string(),
+            "evt.button === 0 && !evt.shiftKey && !evt.ctrlKey && !evt.altKey && !evt.metaKey \
+             && (evt.preventDefault(), @get('/x'))"
+        );
     }
 
     #[test]

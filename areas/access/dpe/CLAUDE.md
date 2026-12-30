@@ -37,7 +37,7 @@ Fragment handlers live in `server/src/fragments.rs`. Each renders a Maud view to
 
 ## Running Tests
 
-Rust: `bazel test //areas/access/dpe/...`. Snapshot tests use **insta**: a changed snapshot fails its test; `just snap-accept <test target>` (for example `//areas/access/dpe/server:dpe_server_test`) rewrites it from the checkout, and `git diff` is the review. Playwright: `just test-a11y-dpe` builds the release server and stylesheet and runs the accessibility spec; `just test-e2e-dpe` does the same for the facet-form spec. Every spec runs with JavaScript on; what a client without script reads is tested over plain HTTP in `dpe-server`'s handler tests. The Playwright config reads the server's path from `ACCESS_SERVER_BIN`, which the recipes set.
+Rust: `bazel test //areas/access/dpe/...`. Snapshot tests use **insta**: a changed snapshot fails its test; `just snap-accept <test target>` (for example `//areas/access/dpe/server:dpe_server_test`) rewrites it from the checkout, and `git diff` is the review. Playwright: `just test-a11y-dpe` builds the release server and stylesheet and runs the accessibility spec; `just test-e2e-dpe` does the same for the whole suite. Every spec runs with JavaScript on; what a client without script reads is tested over plain HTTP in `dpe-server`'s handler tests. The Playwright config reads the server's path from `ACCESS_SERVER_BIN`, which the recipes set.
 
 ## When Making Changes
 
@@ -90,7 +90,7 @@ The scan runs once per process, so a file added while the server is running is n
 
 ### Maud + Datastar attribute syntax
 
-- Colon/hyphen attribute names are written bare (`data-on:click__prevent`, `data-bind:search`).
+- Colon/hyphen attribute names are written bare (`data-on:submit__prevent`, `data-bind:_search`).
 - **Dotted** names (`data-on:input__debounce.300ms`) must be a quoted string-literal attribute name — Maud only allows `:`/`-` between bare name fragments.
 - Actions are built with `shared_datastar` (`datastar::get(…)`), never written as strings; only the attribute name is a literal.
 - Maud HTML-escapes literal attribute values (`&` → `&amp;`); the browser decodes them back for Datastar — semantically identical to hand-written HTML.

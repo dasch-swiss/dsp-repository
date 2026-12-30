@@ -59,9 +59,10 @@ E2E tests use [Playwright](https://playwright.dev) and live in `web-e2e-tests/`.
 ```bash
 just install-e2e-requirements   # once
 just test-a11y-dpe              # builds the release server and stylesheet, runs the accessibility spec
+just test-e2e-dpe               # the same for the whole suite
 ```
 
-The Playwright config reads the server's path from `ACCESS_SERVER_BIN`, which the recipe sets.
+The Playwright config reads the server's path from `ACCESS_SERVER_BIN`, which the recipes set.
 
 A web-based test report is available via `npx playwright show-report` from the `web-e2e-tests/` directory.
 

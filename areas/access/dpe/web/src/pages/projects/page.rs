@@ -17,7 +17,7 @@ use crate::RenderContext;
 pub fn projects_page(query: &ProjectQuery, ctx: &RenderContext) -> Markup {
     let search_bar_inner = html! {
         div class="flex gap-4" {
-            div class="flex-1 min-w-0" { (project_search_input()) }
+            div class="flex-1 min-w-0" { (project_search_input(query)) }
             div class="lg:hidden" { (mobile_filters_button()) }
         }
     };
@@ -52,11 +52,19 @@ mod tests {
         // renders regardless.
         let out = projects_page(&ProjectQuery::default(), &test_render_context(false)).into_string();
         assert!(out.contains("Filters"), "{out}");
-        assert!(
-            out.contains(r#"<form method="get" action="/dpe/projects">"#),
-            "search form: {out}"
-        );
+        assert!(out.contains(r#"aria-label="Search projects""#), "{out}");
         assert!(out.contains("Access Rights"), "{out}");
+    }
+
+    #[test]
+    fn the_search_box_is_the_only_field_with_the_applied_search() {
+        let query = ProjectQuery::from_query_str("search=basel");
+        let out = projects_page(&query, &test_render_context(false)).into_string();
+        assert!(
+            out.contains(r#"<input type="search" name="search" form="project-filters" value="basel""#),
+            "{out}"
+        );
+        assert_eq!(out.matches(r#"name="search""#).count(), 1, "{out}");
     }
 
     /// Every `href` on the page that carries a facet parameter.

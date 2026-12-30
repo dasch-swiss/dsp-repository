@@ -28,6 +28,7 @@ use cpe_core::ir::{PropertyValue, RepresentationKind, Resource};
 use cpe_core::lang::Lang;
 use cpe_core::util::{escape_js_string_literal, is_safe_external_url};
 use maud::{html, Markup};
+use shared_datastar as datastar;
 
 use crate::chrome::{plate_pager_labels, ChromeMsg};
 use crate::component::pager::override_query_param;
@@ -1388,7 +1389,7 @@ fn rv_page_click(target1: usize, viewer_id: &str) -> String {
     // Escape for safe interpolation into this JS string literal.
     let viewer_id_js = escape_js_string_literal(viewer_id);
     format!(
-        "$plate = {plate0}; document.getElementById('{viewer_id_js}').goToPage({target1})",
+        "$plate = {plate0}, document.getElementById('{viewer_id_js}').goToPage({target1})",
         plate0 = target1 - 1
     )
 }
@@ -1397,8 +1398,8 @@ fn rv_page_click(target1: usize, viewer_id: &str) -> String {
 /// `.pg__count` markup primitive but is **fully reactive**: unlike a
 /// server-rendered pager whose prev/next hrefs fix `?img=` targets at render
 /// time, both arrows derive their step from the LIVE `$plate` signal at click time
-/// (`$plate = $plate ± 1; goToPage($plate + 1)`), and their disabled state binds
-/// to `$plate` too. This is essential because paging is client-side with no
+/// (`$plate = $plate ± 1, goToPage($plate + 1)`), and their disabled state and
+/// `href` bind to `$plate` too. This is essential because paging is client-side with no
 /// re-render — a server-fixed target would page image 1→2
 /// once and then keep pointing at image 2, with prev never re-enabling.
 ///
@@ -1407,7 +1408,7 @@ fn rv_page_click(target1: usize, viewer_id: &str) -> String {
 /// server-rendered static `aria-disabled` carries the first paint's end-state.
 /// `.pg__step[aria-disabled="true"]` is `pointer-events:none` in CSS, so a
 /// disabled end is inert, before and after Datastar starts. The `href` stays a
-/// real `?img=N` full-page link, suppressed by `__prevent` on a click.
+/// real `?img=N` full-page link, which a modified click follows.
 /// Only called when `n > 1`.
 fn render_rv_pager(
     sel0: usize,
@@ -1428,17 +1429,23 @@ fn render_rv_pager(
                       // Full-page targets (1-based, clamped): the neighbour image, or
                       // self at a boundary (the end is `aria-disabled` + `pointer-events:none`
                       // anyway, so a boundary href is never actually followed).
-    let prev_href = build_plate_href(host_path, host_query, if sel0 > 0 { sel0 } else { 1 });
-    let next_href = build_plate_href(host_path, host_query, if sel0 + 1 < n { sel0 + 2 } else { n });
+    let hrefs: Vec<String> = (1..=n).map(|img| build_plate_href(host_path, host_query, img)).collect();
+    let prev_href = &hrefs[sel0.saturating_sub(1)];
+    let next_href = &hrefs[(sel0 + 1).min(last)];
+    let hrefs_js = hrefs.iter().map(|href| js_dq_string(href)).collect::<Vec<_>>().join(", ");
+    let prev_attrs =
+        format!("{{'aria-disabled': $plate <= 0 ? 'true' : 'false', 'href': [{hrefs_js}][Math.max($plate - 1, 0)]}}");
+    let next_attrs = format!(
+        "{{'aria-disabled': $plate >= {last} ? 'true' : 'false', 'href': [{hrefs_js}][Math.min($plate + 1, {last})]}}"
+    );
     // JS actions read `$plate` live and clamp — never a fixed server target.
     // `viewer_id` is escaped for safe interpolation into these JS string
     // literals — see `escape_js_string_literal`'s doc comment.
     let viewer_id_js = escape_js_string_literal(viewer_id);
-    let prev_click = format!(
-        "if ($plate > 0) {{ $plate = $plate - 1; document.getElementById('{viewer_id_js}').goToPage($plate + 1); }}"
-    );
+    let prev_click =
+        format!("$plate > 0 && ($plate = $plate - 1, document.getElementById('{viewer_id_js}').goToPage($plate + 1))");
     let next_click = format!(
-        "if ($plate < {last}) {{ $plate = $plate + 1; document.getElementById('{viewer_id_js}').goToPage($plate + 1); }}"
+        "$plate < {last} && ($plate = $plate + 1, document.getElementById('{viewer_id_js}').goToPage($plate + 1))"
     );
 
     html! {
@@ -1447,8 +1454,8 @@ fn render_rv_pager(
                 href=(prev_href)
                 aria-label=(prev_label)
                 aria-disabled=[(sel0 == 0).then_some("true")]
-                data-attr="{'aria-disabled': $plate <= 0 ? 'true' : 'false'}"
-                data-on:click__prevent=(prev_click)
+                data-attr=(prev_attrs)
+                data-on:click=(datastar::plain_click(prev_click))
             { "←" }
             // `.pg__count` reflects the LIVE plate (`$plate + 1 / n`) so the
             // readout tracks JS paging, with the server-rendered `sel0+1 / n`
@@ -1463,8 +1470,8 @@ fn render_rv_pager(
                 href=(next_href)
                 aria-label=(next_label)
                 aria-disabled=[(sel0 + 1 >= n).then_some("true")]
-                data-attr=(format!("{{'aria-disabled': $plate >= {last} ? 'true' : 'false'}}"))
-                data-on:click__prevent=(next_click)
+                data-attr=(next_attrs)
+                data-on:click=(datastar::plain_click(next_click))
             { "→" }
         }
     }
@@ -1574,7 +1581,7 @@ fn render_rv_thumb(
             data-restricted=(if restricted { "true" } else { "false" })
             aria-current=[aria_current]
             data-attr=(format!("{{'aria-current': $plate == {k} ? 'true' : false}}"))
-            data-on:click__prevent=(rv_page_click(k + 1, viewer_id))
+            data-on:click=(datastar::plain_click(rv_page_click(k + 1, viewer_id)))
         {
             @if let Some(repr) = repr {
                 @let thumb_src = iiif_strip_thumb_url(&repr.uri)

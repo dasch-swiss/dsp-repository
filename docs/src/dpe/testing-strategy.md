@@ -42,9 +42,9 @@ The DPE follows a 4-layer testing pyramid, adapted from the [Sipi testing strate
 - **Location**: `areas/access/dpe/web-e2e-tests/`
 - **Server**: the suite starts `access-server` without `CPE_BASE`, so CPE is not mounted in it and only DPE's pages
   are tested.
-- **Runner**: `just test-a11y-dpe` (the accessibility spec) and `just test-e2e-dpe` (the facet-form spec,
-  `project-filters.spec.ts`). Both build the release server and stylesheet with Bazel and pass the binary's
-  path in `ACCESS_SERVER_BIN`; CI runs both in `a11y / dpe`.
+- **Runner**: `just test-e2e-dpe` (the whole suite) and `just test-a11y-dpe` (the accessibility spec only).
+  Both build the release server and stylesheet with Bazel and pass the binary's path in `ACCESS_SERVER_BIN`;
+  CI runs both in `a11y / dpe`.
 - **JavaScript on**: every spec runs with JavaScript enabled and asserts the outcome of its action (the new URL,
   the patched region, the state after a reload). There is no JavaScript-disabled project.
 - **Scope**: Tab switching, search autocomplete, scroll preservation, the facet form, accessibility (axe-core)
@@ -88,7 +88,7 @@ test / ubuntu / stable (one job):
 
 a11y / dpe, a11y / editor, a11y / cpe (on path changes):
   release server and stylesheet built with Bazel, then Playwright with axe-core
-  (a11y / dpe also runs the facet-form spec)
+  (a11y / dpe also runs the whole DPE suite)
 ```
 
 Bazel jobs share the remote cache and executor; see [Building with Bazel](../bazel.md#remote-cache-and-execution).

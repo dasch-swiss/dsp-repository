@@ -110,6 +110,35 @@ test.describe("paging through the reader", () => {
     await expect(page).toHaveURL(pageUrl(5));
   });
 
+  for (const { name, link } of [
+    {
+      name: "Next",
+      link: (page: Page) => pager(page).getByRole("link", { name: /Next/ }),
+    },
+    {
+      name: "a page in the picker",
+      link: (page: Page) =>
+        picker(page).locator('a[href$="page=melusine-6"]').first(),
+    },
+  ]) {
+    test(`a modified click on ${name} opens that page beside this one`, async ({
+      page,
+      context,
+    }) => {
+      await page.goto(pageUrl(5));
+      if (name !== "Next") await picker(page).locator("summary").click();
+
+      const [opened] = await Promise.all([
+        context.waitForEvent("page", { timeout: 5000 }),
+        link(page).click({ modifiers: ["ControlOrMeta"] }),
+      ]);
+
+      await expect(opened).toHaveURL(pageUrl(6));
+      await expect(reader(page, 5)).toBeVisible();
+      await expect(page).toHaveURL(pageUrl(5));
+    });
+  }
+
   test("Back and Forward keep the reader and the URL in step", async ({
     page,
   }) => {

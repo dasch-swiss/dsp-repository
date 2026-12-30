@@ -251,7 +251,6 @@ These are knowingly undecided. Silence elsewhere on this page is not a decision 
 | Several patches per answer, with scripts | DPE, CPE | DEV-8655, DEV-8656 |
 | The URL is written from script | DPE tabs and facets, CPE reader, DaTEI filter and image viewer | DEV-8659 |
 | A layout preference is carried in the URL | DaTEI's `pane=off` | DEV-8723 |
-| Modified clicks are swallowed | CPE reader and record viewer | DEV-8695 |
 | Signals without the `_` prefix | CPE record viewer; DPE `search` | DEV-8675 |
 | Signal values written as JavaScript literals | CPE | DEV-8663 |
 | Long expressions and native `on*` handlers | DPE search and tabs, CPE viewer controls, Mosaic combobox | DEV-8662 |

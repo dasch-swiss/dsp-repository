@@ -321,6 +321,31 @@ test.describe("a sequence viewer", () => {
     await expect(page.locator(".pg__count")).toHaveText("3 / 3");
   });
 
+  test("the pager's links name the image a modified click opens, also after paging", async ({
+    page,
+    context,
+  }) => {
+    await routeIiif(page);
+    await serveSequence(page);
+    const next = page.getByRole("link", { name: "Next image" });
+    const count = page.locator(".pg__count");
+    await expect(next).toHaveAttribute("href", /[?&]img=2#/);
+
+    await next.click();
+    await expect(count).toHaveText("2 / 3");
+    await expect(next).toHaveAttribute("href", /[?&]img=3#/);
+    await expect(
+      page.getByRole("link", { name: "Previous image" }),
+    ).toHaveAttribute("href", /[?&]img=1#/);
+
+    const [opened] = await Promise.all([
+      context.waitForEvent("page", { timeout: 5000 }),
+      next.click({ modifiers: ["ControlOrMeta"] }),
+    ]);
+    await expect(opened).toHaveURL(/[?&]img=3#/);
+    await expect(count).toHaveText("2 / 3");
+  });
+
   test("a failed thumbnail is a no-image tile and keeps its name", async ({
     page,
   }) => {

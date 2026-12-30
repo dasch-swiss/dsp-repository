@@ -4271,7 +4271,7 @@ INSERT INTO compound_parts (parent_id, child_id, seq) VALUES ('bk1', 'p2', 1);
     /// Member paging on a parameterised reader is a real page load AND
     /// progressively enhanced: `?page=<id>` and the legacy `?member=N` both
     /// land on the same member of a full page, and every
-    /// active pager step / rail link ALSO carries `data-on:click__prevent`.
+    /// active pager step / rail link ALSO carries `data-on:click`.
     #[tokio::test]
     async fn param_compound_paging_is_real_navigation() {
         for base in ["/param-compound/story/ST_001", "/param-compound/books/ST_001"] {
@@ -4294,12 +4294,12 @@ INSERT INTO compound_parts (parent_id, child_id, seq) VALUES ('bk1', 'p2', 1);
                     "{uri}: SCH_002 is the current rail entry, got: {rail}"
                 );
                 // Every active pager step / rail link ALSO carries
-                // `data-on:click__prevent` (the `_compound` fragment swap,
+                // `data-on:click` (the `_compound` fragment swap,
                 // progressively enhancing the same plain `href` this test
                 // already asserts above), unlike an inert boundary span.
                 for (name, el) in [("pager", &pager), ("rail", &rail)] {
                     assert!(
-                        el.contains("data-on:click__prevent=\"@get('"),
+                        el.contains("(evt.preventDefault(), @get('"),
                         "{uri}: the {name}'s active links must carry the fragment-swap @get, got: {el}"
                     );
                 }

@@ -31,7 +31,7 @@
 //!
 //! Every active (non-inert) rail link and pager step is a plain `<a href>`
 //! navigation (what a crawler, a new tab or a copied link follows)
-//! that ALSO carries `data-on:click__prevent="@get(…)"`
+//! that ALSO carries `data-on:click` running `@get(…)` for a plain click
 //! (the `_compound` fragment
 //! swap): the member shown is URL-bearing state, so a JS-enhanced
 //! click swaps `#compound-viewer` (the DOM element id — never present in any
@@ -87,7 +87,7 @@
 //! The prev/next foot nav has the `.pg` primitive's markup shape (the SAME
 //! shape `component::media`'s plate pager uses), rendered by this
 //! module's own `render_compound_pager`: the active steps
-//! here additionally carry `data-on:click__prevent`.
+//! here additionally carry `data-on:click`.
 //! The href composition and the
 //! `?page=<member-id>` (vs. the plate's `?img=`) param semantics stay
 //! compound-viewer-specific regardless.
@@ -119,7 +119,7 @@ use crate::component::values::{member_name_lang, member_text, resolve_title, Tit
 /// real page load and never reaches this endpoint at all; see the
 /// `data-on:popstate__window` doc comment below). The fragment endpoint
 /// lives at `{page-path}/{COMPOUND_FRAGMENT_SEGMENT}?…`. Both the engine (to
-/// build the `data-on:click__prevent` `@get` URLs) and `dsp-incubator cpe/bin` (to register
+/// build the `data-on:click` `@get` URLs) and `dsp-incubator cpe/bin` (to register
 /// the Axum route) reference this constant so no magic-string mismatch is
 /// possible.
 pub const COMPOUND_FRAGMENT_SEGMENT: &str = "_compound";
@@ -594,7 +594,7 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
 
     let prev_href: Option<String> = prev_id.map(|id| build_compound_href(cfg.current_path, cfg.current_query, id));
     let next_href: Option<String> = next_id.map(|id| build_compound_href(cfg.current_path, cfg.current_query, id));
-    // The `data-on:click__prevent` `@get(...)` counterpart to each plain
+    // The `data-on:click` `@get(...)` counterpart to each plain
     // href above — `None`
     // exactly when `*_href` is `None` (an inert boundary end gets neither).
     let prev_get: Option<Get> = prev_id.map(|id| compound_fragment_get(cfg.current_path, cfg.current_query, id));
@@ -635,16 +635,17 @@ pub fn render_compound_viewer(page: &CompoundPage, cfg: &CompoundViewerCfg<'_>, 
                                     &m.id,
                                 )
                             })
-                            data-on:click__prevent=({
+                            data-on:click=({
                                 if current {
-                                    CURRENT_ENTRY_CLICK_EXPR.to_owned()
+                                    datastar::plain_click(CURRENT_ENTRY_CLICK_EXPR)
                                 } else {
-                                    compound_fragment_get(
+                                    datastar::plain_click(
+                                        compound_fragment_get(
                                             cfg.current_path,
                                             cfg.current_query,
                                             &m.id,
-                                        )
-                                        .to_string()
+                                        ),
+                                    )
                                 }
                             })
                             aria-current=[current.then_some("page")]
@@ -1406,7 +1407,7 @@ fn render_reader_pager(prev: Option<ReaderStep>, next: Option<ReaderStep>, centr
                     href=(step.href)
                     rel=(Step::Prev.rel())
                     title=[(!step.target.is_empty()).then_some(&step.target)]
-                    data-on:click__prevent=(step.get)
+                    data-on:click=(datastar::plain_click(&step.get))
                     aria-keyshortcuts=(Step::Prev.key())
                 {
                     span aria-hidden="true" { (Step::Prev.arrow()) }
@@ -1438,7 +1439,7 @@ fn render_reader_pager(prev: Option<ReaderStep>, next: Option<ReaderStep>, centr
                     href=(step.href)
                     rel=(Step::Next.rel())
                     title=[(!step.target.is_empty()).then_some(&step.target)]
-                    data-on:click__prevent=(step.get)
+                    data-on:click=(datastar::plain_click(&step.get))
                     aria-keyshortcuts=(Step::Next.key())
                 {
                     @if step.annotated { (anno_dot()) }
@@ -1471,14 +1472,14 @@ fn render_reader_pager(prev: Option<ReaderStep>, next: Option<ReaderStep>, centr
 // ── Prev/next pager (DataStar-enhanced, compound-local) ────────────────────────
 
 /// The compound-viewer's own `.pg` prev/next pager renderer:
-/// the `.pg` markup shape with `data-on:click__prevent`
+/// the `.pg` markup shape with `data-on:click`
 /// wired onto each active (non-inert) step, beside the plain href
 /// (`component::media` hand-rolls its own `.pg` markup too — see `pager.rs`'s module doc).
 ///
 /// Each `Some((href, get))` pair is one active step: `href` is the plain
 /// full-page `<a href>` (unchanged), `get` is the ALREADY-BUILT
 /// `@get(...)` expression (see [`compound_fragment_get`]) for
-/// `data-on:click__prevent`. `None` renders the inert boundary
+/// `data-on:click`. `None` renders the inert boundary
 /// `span.pg__step[aria-disabled][aria-hidden]` — carrying neither `href`
 /// nor `data-on`, since there is nothing to enhance.
 fn render_compound_pager(
@@ -1574,7 +1575,7 @@ fn compound_step(step: Step, label: &str, target: Option<(&str, &Get)>, role: Pa
             a   .pg__step
                 href=(href)
                 rel=[(role == PagerRole::Main).then_some(step.rel())]
-                data-on:click__prevent=(get)
+                data-on:click=(datastar::plain_click(get))
                 aria-label=(label)
                 aria-keyshortcuts=(step.key())
             { (step.arrow()) (keycap(step)) }
@@ -1611,7 +1612,7 @@ fn compound_fragment_href(current_path: &str, current_query: Option<&str>, membe
 }
 
 /// [`compound_fragment_href`] wrapped as a DataStar `@get(...)` expression,
-/// ready to drop straight into a `data-on:click__prevent` attribute.
+/// ready to drop straight into a `data-on:click` attribute.
 fn compound_fragment_get(current_path: &str, current_query: Option<&str>, member_id: &str) -> Get {
     datastar::get(compound_fragment_href(current_path, current_query, member_id))
 }
@@ -1874,7 +1875,7 @@ mod tests {
     /// `compound_fragment_get`'s `@get('…')` must carry the whole href
     /// percent-encoded (`shared-datastar` encodes it) — a `current_query` value
     /// containing `'`, `` ` `` or `\` must come out percent-encoded in the
-    /// `data-on:click__prevent` expression, never spliced in raw (this would
+    /// `data-on:click` expression, never spliced in raw (this would
     /// otherwise let a crafted query value break out of the single-quoted
     /// JS string literal inside `@get(...)`).
     #[test]
@@ -1887,8 +1888,8 @@ mod tests {
 
         assert!(
             pager(&out).contains(
-                "data-on:click__prevent=\"@get('/alice-in-daschland/story/_compound?\
-                 q=a%27b%60c%5Cd&amp;page=SCH_001')\""
+                "(evt.preventDefault(), @get('/alice-in-daschland/story/_compound?\
+                 q=a%27b%60c%5Cd&amp;page=SCH_001'))\""
             ),
             "the @get expression must be percent-encoded for `'`, `` ` `` and `\\`, got: {out}"
         );
@@ -1974,7 +1975,7 @@ mod tests {
             "first member next must point to page=SCH_002, got: {out}"
         );
         assert!(
-            pager(&out).contains("data-on:click__prevent=\"@get('/alice-in-daschland/story/_compound?page=SCH_002')\""),
+            pager(&out).contains("(evt.preventDefault(), @get('/alice-in-daschland/story/_compound?page=SCH_002'))\""),
             "the active next step also carries the fragment-swap @get, got: {out}"
         );
         // Negative: links address members by id — no emitted `member=` at all.
@@ -2014,7 +2015,7 @@ mod tests {
             "last member prev must point to page=SCH_002, got: {out}"
         );
         assert!(
-            pager(&out).contains("data-on:click__prevent=\"@get('/alice-in-daschland/story/_compound?page=SCH_002')\""),
+            pager(&out).contains("(evt.preventDefault(), @get('/alice-in-daschland/story/_compound?page=SCH_002'))\""),
             "the active prev step also carries the fragment-swap @get, got: {out}"
         );
         // Negative: must not have href beyond total (no 4th member id exists).
@@ -2042,9 +2043,9 @@ mod tests {
         );
         assert!(
             pager(&out).contains(
-                "data-on:click__prevent=\"@get('/alice-in-daschland/story/_compound?lang=en&amp;page=SCH_001')\""
+                "(evt.preventDefault(), @get('/alice-in-daschland/story/_compound?lang=en&amp;page=SCH_001'))\""
             ) && pager(&out).contains(
-                "data-on:click__prevent=\"@get('/alice-in-daschland/story/_compound?lang=en&amp;page=SCH_003')\""
+                "(evt.preventDefault(), @get('/alice-in-daschland/story/_compound?lang=en&amp;page=SCH_003'))\""
             ),
             "both active steps carry the fragment-swap @get, got: {out}"
         );
@@ -2060,7 +2061,7 @@ mod tests {
     /// Member paging is a real page load (every active pager step / rail
     /// link carries a plain `href` — the byte-identical full-page
     /// URL, unchanged) AND is progressively enhanced: every active step
-    /// ALSO carries `data-on:click__prevent="@get(…/_compound?…)"`, while
+    /// ALSO carries `data-on:click` running `@get(…/_compound?…)` for a plain click, while
     /// inert boundary spans carry neither.
     #[test]
     fn rail_links_and_pager_steps_carry_both_href_and_data_on() {
@@ -2081,11 +2082,11 @@ mod tests {
         assert_eq!(rail.matches("<a ").count(), 13, "one rail link per member, got: {rail}");
         for (name, el) in [("pager", pager), ("rail", rail)] {
             assert!(
-                el.contains("data-on:click__prevent=\"@get('"),
+                el.contains("(evt.preventDefault(), @get('"),
                 "{name} active links must carry the fragment-swap @get, got: {el}"
             );
             assert_eq!(
-                el.matches("data-on:click__prevent").count(),
+                el.matches("data-on:click=").count(),
                 el.matches("<a ").count(),
                 "{name}: every active <a> gets exactly one data-on, got: {el}"
             );
@@ -2097,7 +2098,7 @@ mod tests {
         );
     }
 
-    /// Inert boundary spans must NOT carry `data-on:click__prevent`.
+    /// Inert boundary spans must NOT carry `data-on:click`.
     #[test]
     fn inert_span_has_no_data_on() {
         let routes = make_routes();
@@ -2125,7 +2126,7 @@ mod tests {
     }
 
     /// Single member (total=1): no nav rendered at all, so no
-    /// `data-on:click__prevent`/`data-on:submit__prevent` — but the root
+    /// `data-on:click`/`data-on:submit__prevent` — but the root
     /// still unconditionally carries its own `data-on:popstate__window`
     /// (every populated
     /// compound-viewer root needs Back/Forward to work, regardless of
@@ -2589,7 +2590,7 @@ mod tests {
             .split("<li ")
             .find(|li| li.contains(r#"aria-current="page""#))
             .unwrap_or_else(|| panic!("no current rail entry, got: {rail}"));
-        assert!(current.contains(r#"data-on:click__prevent="void 0""#), "got: {current}");
+        assert!(current.contains(r#"(evt.preventDefault(), void 0)""#), "got: {current}");
         assert!(current.contains("href=\"/alice-in-daschland/story?page="), "got: {current}");
         assert!(!current.contains("@get("), "got: {current}");
         assert_eq!(rail.matches("@get(").count(), 12, "got: {rail}");
@@ -2616,7 +2617,7 @@ mod tests {
             "rail entry 3 must link to ?page=SCH_003 even though the current member is 1, got: {out}"
         );
         assert!(
-            rail(&out).contains("data-on:click__prevent=\"@get('/alice-in-daschland/story/_compound?page=SCH_003')\""),
+            rail(&out).contains("(evt.preventDefault(), @get('/alice-in-daschland/story/_compound?page=SCH_003'))\""),
             "rail entry 3's fragment-swap @get must also target page=SCH_003, got: {out}"
         );
     }
@@ -4243,12 +4244,12 @@ mod tests {
             "got: {pager}"
         );
         assert!(
-            pager.contains(r#"rel="prev" title="a1r" data-on:click__prevent="#)
+            pager.contains(r#"rel="prev" title="a1r" data-on:click="#)
                 && pager.contains(r#" aria-keyshortcuts="ArrowLeft"><span aria-hidden="true">←</span><kbd class="pg__key" aria-hidden="true">←</kbd> <span class="pg__word">Zurück</span> <span class="pg__name"><span aria-hidden="true">· </span>a1r</span></a>"#),
             "got: {pager}"
         );
         assert!(
-            pager.contains(r#"rel="next" title="a2r" data-on:click__prevent="#)
+            pager.contains(r#"rel="next" title="a2r" data-on:click="#)
                 && pager.contains(r#"<span class="pg__name">a2r<span aria-hidden="true"> ·</span></span> <span class="pg__word">Weiter</span> <span aria-hidden="true">→</span><kbd class="pg__key" aria-hidden="true">→</kbd></a>"#)
                 && pager.contains(r#" aria-keyshortcuts="ArrowRight"><span class="pg__name">a2r"#),
             "got: {pager}"
@@ -4320,14 +4321,14 @@ mod tests {
         let out = render_index_mode(MemberIndex::Rail);
         let pager = pager(&out);
         assert!(
-            pager.contains(r#"rel="prev" data-on:click__prevent="#)
+            pager.contains(r#"rel="prev" data-on:click="#)
                 && pager.contains(
                     r#"aria-label="Previous" aria-keyshortcuts="ArrowLeft">←<kbd class="pg__key" aria-hidden="true">←</kbd></a>"#
                 ),
             "got: {pager}"
         );
         assert!(
-            pager.contains(r#"rel="next" data-on:click__prevent="#)
+            pager.contains(r#"rel="next" data-on:click="#)
                 && pager.contains(
                     r#"aria-label="Next" aria-keyshortcuts="ArrowRight">→<kbd class="pg__key" aria-hidden="true">→</kbd></a>"#
                 ),

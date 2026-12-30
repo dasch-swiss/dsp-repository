@@ -9,7 +9,8 @@
 //! They do not implement `maud::Render` and do not escape HTML: Maud escapes
 //! the splice. Signal and JS expressions are deliberately not typed: every
 //! piece of JavaScript a builder takes is a `&'static str`, so no runtime
-//! value can reach the expression outside an encoded path.
+//! value can reach the expression outside an encoded path. [`plain_click`] is
+//! the exception: it wraps an expression its caller has built.
 
 use std::fmt;
 
@@ -115,6 +116,29 @@ impl fmt::Display for Get {
             f.write_str(")")?;
         }
         Ok(())
+    }
+}
+
+/// The `data-on:click` (never `__prevent`) of a link that changes the page in place: runs
+/// `action`, one JS expression, for a plain primary click and leaves any other to the browser.
+pub fn plain_click(action: impl fmt::Display) -> PlainClick {
+    PlainClick { action: action.to_string() }
+}
+
+/// The expression [`plain_click`] builds.
+#[derive(Debug, Clone)]
+pub struct PlainClick {
+    action: String,
+}
+
+impl fmt::Display for PlainClick {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "evt.button === 0 && !evt.shiftKey && !evt.ctrlKey && !evt.altKey && !evt.metaKey \
+             && (evt.preventDefault(), {})",
+            self.action
+        )
     }
 }
 
@@ -366,6 +390,15 @@ mod tests {
         );
         assert_eq!(get("/s").when("ok()").to_string(), "ok() && (@get('/s'))");
         assert_eq!(get("/s").after("show()").to_string(), "(show(), @get('/s'))");
+    }
+
+    #[test]
+    fn plain_click_takes_over_only_an_unmodified_primary_click() {
+        assert_eq!(
+            plain_click(get("/x")).to_string(),
+            "evt.button === 0 && !evt.shiftKey && !evt.ctrlKey && !evt.altKey && !evt.metaKey \
+             && (evt.preventDefault(), @get('/x'))"
+        );
     }
 
     #[test]

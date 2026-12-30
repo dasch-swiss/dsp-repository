@@ -164,6 +164,39 @@ test.describe("Tab switching — Datastar SSE interactions", () => {
     expect(page.url()).toContain("tab=contributors");
   });
 
+  for (const modifier of ["ControlOrMeta", "Shift"] as const) {
+    test(`${modifier}-click opens the tab's URL in a new page and leaves this one`, async ({
+      page,
+      context,
+    }) => {
+      await page.goto(PROJECT_URL);
+
+      const [opened] = await Promise.all([
+        context.waitForEvent("page", { timeout: 5000 }),
+        page
+          .locator('[role="tab"]', { hasText: "Contributors" })
+          .click({ modifiers: [modifier] }),
+      ]);
+
+      await expect(opened).toHaveURL(`${PROJECT_URL}?tab=contributors`);
+      await expect(
+        page.locator('[role="tab"][aria-selected="true"]'),
+      ).toHaveText(/Overview/);
+    });
+  }
+
+  test("Space on a focused tab switches to it", async ({ page }) => {
+    await page.goto(PROJECT_URL);
+
+    await page.locator("#tab-overview").focus();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Space");
+
+    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText(
+      /Contributors/,
+    );
+  });
+
   test("default tab is overview when no ?tab parameter", async ({ page }) => {
     await page.goto(PROJECT_URL);
 

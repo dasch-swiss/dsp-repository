@@ -125,10 +125,10 @@ URLs that people share (see [Operations](./operations.md#crawlers)).
 ## Datastar Attribute Patterns
 
 ```html
-<!-- Tab link: the href is the full-page URL, a click fetches the fragment -->
+<!-- Tab link: the href is the full-page URL, a plain click fetches the fragment -->
 <a href="/projects/ABC1?tab=publications"
    role="tab" aria-selected="false"
-   data-on:click__prevent="@get('/projects/ABC1/tab/publications')"
+   data-on:click="evt.button === 0 && !evt.shiftKey && … && (evt.preventDefault(), @get('/projects/ABC1/tab/publications'))"
    data-indicator:_tab_loading>
   Publications
 </a>

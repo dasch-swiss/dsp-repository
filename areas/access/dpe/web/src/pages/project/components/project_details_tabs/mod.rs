@@ -92,7 +92,7 @@ pub fn project_tabs(
 }
 
 /// A single tab: an `<a role="tab">` whose `href` is the full-page tab URL (what a crawler
-/// follows, and what a new tab or a copied link opens); a click fetches the tab fragment
+/// follows, and what a new tab or a copied link opens); a plain click fetches the tab fragment
 /// over SSE instead.
 fn tab_link(value: &str, active_tab: &str, icon: IconData, label: &str, shortcode: &str) -> Markup {
     let is_active = active_tab == value;
@@ -101,6 +101,7 @@ fn tab_link(value: &str, active_tab: &str, icon: IconData, label: &str, shortcod
     } else {
         "tab-label"
     };
+    let fragment = datastar::get(format!("/dpe/projects/{shortcode}/tab/{value}"));
     html! {
         a   href=(format!("/dpe/projects/{shortcode}?tab={value}"))
             rel="external"
@@ -109,7 +110,7 @@ fn tab_link(value: &str, active_tab: &str, icon: IconData, label: &str, shortcod
             aria-selected=(is_active.to_string())
             aria-controls="tab-panel"
             tabindex=(if is_active { "0" } else { "-1" })
-            data-on:click__prevent=(datastar::get(format!("/dpe/projects/{shortcode}/tab/{value}")))
+            data-on:click=(datastar::plain_click(fragment))
             data-indicator:_tab_loading
             class=(class)
         {
@@ -195,8 +196,9 @@ mod tests {
             out.contains(r#"href="/dpe/projects/0ABC?tab=contributors""#),
             "page href: {out}"
         );
+        let click = datastar::plain_click(datastar::get("/dpe/projects/0ABC/tab/contributors")).to_string();
         assert!(
-            out.contains(r#"data-on:click__prevent="@get('/dpe/projects/0ABC/tab/contributors')""#),
+            out.contains(&format!(r#"data-on:click="{}""#, click.replace('&', "&amp;"))),
             "datastar get: {out}"
         );
         assert!(out.contains("data-indicator:_tab_loading"), "{out}");

@@ -2,13 +2,13 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
-/** The release server Bazel built, set by `just test-a11y-dpe`. */
+/** The release server Bazel built, set by `just test-e2e-dpe` and `just test-a11y-dpe`. */
 const serverBinary = process.env.ACCESS_SERVER_BIN ?? "";
 
 if (!serverBinary || !fs.existsSync(serverBinary)) {
   throw new Error(
     `Server binary not found (ACCESS_SERVER_BIN='${serverBinary}')\n` +
-      `Run the suite with 'just test-a11y-dpe', which builds the server and the release stylesheet and sets it.`,
+      `Run the suite with 'just test-e2e-dpe', which builds the server and the release stylesheet and sets it.`,
   );
 }
 

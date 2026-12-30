@@ -700,7 +700,7 @@ test-a11y-dpe *FLAGS: _check-node
     export ACCESS_SERVER_BIN
     cd areas/access/dpe/web-e2e-tests && npx playwright test tests/accessibility.spec.ts --project=chromium
 
-# Run the DPE facet-form E2E suite against the release server and stylesheet.
+# Run the DPE E2E suite (axe included) against the release server and stylesheet; Playwright starts the server on port 4000. FLAGS: extra Bazel flags, such as CI's.
 [group('dpe')]
 test-e2e-dpe *FLAGS: _check-node
     #!/usr/bin/env bash
@@ -708,7 +708,7 @@ test-e2e-dpe *FLAGS: _check-node
     just css-release {{ FLAGS }}
     ACCESS_SERVER_BIN="$(just -q _release-bin //areas/access/server:access_server {{ FLAGS }})"
     export ACCESS_SERVER_BIN
-    cd areas/access/dpe/web-e2e-tests && npx playwright test tests/project-filters.spec.ts --project=chromium
+    cd areas/access/dpe/web-e2e-tests && npx playwright test --project=chromium
 
 # Run CPE's E2E suite with JavaScript on (axe included), against a release build: on Incunabula, and on the synthetic project `kites` for the search and the filters. Playwright starts a server for each, on ports 4102 and 4103, with CPE_BASE=/cpe. No stylesheet build: CPE's stylesheets are compiled into the binary. FLAGS: extra Bazel flags, such as CI's.
 [group('dpe')]

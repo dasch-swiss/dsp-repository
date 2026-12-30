@@ -53,24 +53,24 @@ test.describe("Tab switching — Datastar SSE interactions", () => {
   test("scroll position preserved after tab switch", async ({ page }) => {
     await page.goto(PROJECT_URL);
 
-    await page.evaluate(() => window.scrollTo(0, 200));
-    const scrollBefore = await page.evaluate(() => window.scrollY);
-    expect(scrollBefore).toBeGreaterThan(0);
-
     const contributorsTab = page.locator('[role="tab"]', {
       hasText: "Contributors",
     });
+    await contributorsTab.evaluate((tab) =>
+      tab.scrollIntoView({ block: "center" }),
+    );
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    expect(scrollBefore).toBeGreaterThan(0);
+
     await contributorsTab.click();
 
     await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText(
       /Contributors/,
     );
+    await expect(contributorsTab).toBeFocused();
 
-    // The active tab is re-focused after the morph (focus restoration), which can
-    // nudge the scroll a few pixels to keep it in view. Assert the page stayed put
-    // (no jump back to the top) rather than exact equality.
     const scrollAfter = await page.evaluate(() => window.scrollY);
-    expect(Math.abs(scrollAfter - scrollBefore)).toBeLessThan(50);
+    expect(Math.abs(scrollAfter - scrollBefore)).toBeLessThan(2);
   });
 
   test("browser URL updates to ?tab={tab} after tab switch", async ({

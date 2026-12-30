@@ -4,7 +4,7 @@ mod publication_tab;
 
 use attributions_section::attributions_section;
 use dataset_overview_section::dataset_overview_section;
-use dpe_core::{Project, ResolvedContributor};
+use dpe_core::{Project, ResolvedContributor, VALID_TABS};
 use maud::{html, Markup, PreEscaped};
 use mosaic_tiles::icon::{Document, IconData, Info, People};
 use publication_tab::publication_tab;
@@ -16,6 +16,14 @@ use crate::RenderContext;
 /// publication). The abstract lives in the Overview tab, so it does not count.
 pub fn has_publications(project: &Project) -> bool {
     project.publications.as_ref().map(|p| !p.is_empty()).unwrap_or(false)
+}
+
+pub fn find_tab(project: &Project, requested: &str) -> Option<&'static str> {
+    VALID_TABS
+        .iter()
+        .copied()
+        .find(|tab| *tab == requested)
+        .filter(|tab| *tab != "publications" || has_publications(project))
 }
 
 /// Render the `#project-tabs` morph-root element: the tablist plus the active
@@ -192,6 +200,19 @@ mod tests {
             "datastar get: {out}"
         );
         assert!(out.contains("data-indicator:_tab_loading"), "{out}");
+    }
+
+    #[test]
+    fn find_tab_knows_only_the_tabs_the_project_has() {
+        let project = sample_project();
+        for tab in VALID_TABS {
+            assert_eq!(find_tab(&project, tab), Some(*tab));
+        }
+        assert_eq!(find_tab(&project, "foo"), None);
+
+        let bare = Project { publications: None, ..sample_project() };
+        assert_eq!(find_tab(&bare, "publications"), None);
+        assert_eq!(find_tab(&bare, "contributors"), Some("contributors"));
     }
 
     #[test]

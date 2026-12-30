@@ -13,10 +13,9 @@ use axum::response::sse::{Event, Sse};
 use axum::response::IntoResponse;
 use datastar::axum::ReadSignals;
 use datastar::prelude::{ExecuteScript, PatchElements};
-use dpe_core::project::VALID_TABS;
 use dpe_core::Page;
 use dpe_web::domain::{get_contributors, get_project, list_projects, ProjectQuery};
-use dpe_web::pages::project::components::project_details_tabs::{has_publications, project_tabs};
+use dpe_web::pages::project::components::project_details_tabs::{find_tab, has_publications, project_tabs};
 use dpe_web::pages::projects::components::project_filters_content::filters_clear_slot;
 use dpe_web::pages::projects::components::project_results::{project_results, results_count_text};
 use futures::stream::{self, Stream};
@@ -61,16 +60,9 @@ pub async fn tab_fragment_handler(
         return Err(StatusCode::NOT_FOUND);
     }
 
-    if !VALID_TABS.contains(&tab.as_str()) {
-        return Err(StatusCode::NOT_FOUND);
-    }
-
     let project = get_project(&id, state.corpus).ok_or(StatusCode::NOT_FOUND)?;
 
-    let has_publications_tab = has_publications(&project);
-    if tab == "publications" && !has_publications_tab {
-        return Err(StatusCode::NOT_FOUND);
-    }
+    let tab = find_tab(&project, &tab).ok_or(StatusCode::NOT_FOUND)?;
 
     let contributors = if tab == "contributors" {
         get_contributors(project.attributions.clone(), state.corpus)
@@ -80,7 +72,7 @@ pub async fn tab_fragment_handler(
 
     // Render the `#project-tabs` morph root (the same renderer the full page uses)
     let ctx = state.render_context();
-    let html = project_tabs(&project, &contributors, &tab, has_publications_tab, &ctx).into_string();
+    let html = project_tabs(&project, &contributors, tab, has_publications(&project), &ctx).into_string();
 
     let patch = PatchElements::new(html).selector("#project-tabs").use_view_transition(true);
 
@@ -353,6 +345,20 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .uri("/dpe/projects/0803/tab/nonexistent")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxumStatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn handler_publications_tab_of_a_project_without_publications_returns_404() {
+        let response = test_app()
+            .oneshot(
+                Request::builder()
+                    .uri("/dpe/projects/0102/tab/publications")
                     .body(Body::empty())
                     .unwrap(),
             )

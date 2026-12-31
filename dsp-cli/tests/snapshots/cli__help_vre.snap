@@ -12,6 +12,7 @@ Commands:
   resource-type  Manage resource-types within a data-model
   resource       List resource instances within a project
   vocabulary     Manage controlled vocabularies within a project (DSP-API "list")
+  holdings       Count what the server holds: assets per kind and year, and triples
   sparql         Raw SPARQL 1.1 query passthrough to the server's own triplestore
   help           Print this message or the help of the given subcommand(s)
 

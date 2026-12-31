@@ -560,6 +560,7 @@ async fn short_timeout_past_delay_maps_to_network() {
                 msg.contains("timed out on the client side"),
                 "a client-side timeout must name its own origin explicitly: {msg}"
             );
+            assert!(msg.contains("--timeout"), "must name the flag that sets the limit: {msg}");
             assert!(
                 !msg.contains("the server responded")
                     && !msg.contains("server returned")

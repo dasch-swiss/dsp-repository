@@ -550,4 +550,8 @@ impl DspClient for MockDspClient {
             .clone()
             .expect("MockDspClient::sparql_query_result was not configured; use MockDspClient::with_sparql_query(...)")
     }
+
+    fn holdings(&self, _server: &str, _token: &str) -> Result<dsp_cli::model::HoldingsCounts, Diagnostic> {
+        unimplemented!("no integration test drives the holdings action through this mock")
+    }
 }

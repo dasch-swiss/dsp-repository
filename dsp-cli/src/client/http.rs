@@ -31,16 +31,16 @@ use std::time::Duration;
 
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
-use crate::client::DspClient;
 use crate::client::builtins::builtin_field_value_type;
 use crate::client::jwt::extract_exp;
+use crate::client::{DspClient, holdings};
 use crate::diagnostic::Diagnostic;
 use crate::model::auth::LoginResponse;
 use crate::model::resource::{DatePoint, DateValue, FieldValues, FileValue, Value, ValueContent};
 use crate::model::{
     Cardinality, CreateDumpOutcome, DataModel, DataModelDetail, DataModelStructure, DataModelSummary, DumpStatus,
-    DumpTask, Field, LocalizedText, Project, ProjectDescription, ProjectDetail, ProjectRef, Relation, RelationKind,
-    Representation, ResourceAccess, ResourceDetail, ResourcePage, ResourceSummary, ResourceTypeDetail,
+    DumpTask, Field, HoldingsCounts, LocalizedText, Project, ProjectDescription, ProjectDetail, ProjectRef, Relation,
+    RelationKind, Representation, ResourceAccess, ResourceDetail, ResourcePage, ResourceSummary, ResourceTypeDetail,
     ResourceTypeSummary, ResourceVisibility, ValueType, Vocabulary, VocabularyHeader, VocabularyNode, VocabularyTree,
 };
 
@@ -3376,105 +3376,125 @@ project owns the existing dump; cannot safely proceed"
         accept: &str,
         timeout_secs: u64,
     ) -> Result<crate::client::sparql::SparqlResponse, Diagnostic> {
-        let url = format!("{}/admin/sparql/query", server.trim_end_matches('/'));
+        sparql_post(server, token, query, accept, timeout_secs, Some("--timeout"))
+    }
 
-        tracing::debug!(method = "POST", url = %url, "sparql_query: sending request");
+    fn holdings(&self, server: &str, token: &str) -> Result<HoldingsCounts, Diagnostic> {
+        // Well above the server's own limit, which is what ends a slow query.
+        const TIMEOUT_SECS: u64 = 3600;
+        holdings::count(|query| sparql_post(server, token, query, holdings::ACCEPT, TIMEOUT_SECS, None))
+    }
+}
 
-        // Built **per call**, not once in `HttpDspClient::new()` alongside
-        // `client`/`download_client` (D17, amended 2026-08-07): the timeout is
-        // per-invocation (`--timeout`, threaded through as `timeout_secs`), so
-        // a client built once at startup could not carry a different bound on
-        // every call. `.connect_timeout(10s)` + `.timeout(timeout_secs)`
-        // (default 3600) is the settled shape — `read_timeout` (a true
-        // inactivity bound) is unavailable: it exists only on
-        // `reqwest::async_impl::client::ClientBuilder`
-        // (`reqwest-0.13.4/src/async_impl/client.rs:1456`), not on
-        // `reqwest::blocking::ClientBuilder`, which this crate is built on.
-        // An async client + tokio runtime for this one method was considered
-        // and rejected (owner, 2026-08-07): it puts async into a deliberately
-        // blocking client layer for a bound the server's own 120s store
-        // timeout (relayed as a 504) already provides in practice.
-        //
-        // Redirects are disabled. `POST /admin/sparql/query` never legitimately
-        // redirects, and reqwest's default policy follows up to 10. The bearer
-        // token is safe either way (reqwest strips `Authorization` cross-origin),
-        // but a 307/308 **replays the request body** — here, the query text,
-        // which D19 treats as privacy-sensitive — to a third host. Refusing to
-        // follow removes the question instead of reasoning about it.
-        let sparql_client = super::tls::client_builder()
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(timeout_secs))
-            .redirect(reqwest::redirect::Policy::none())
-            .user_agent(crate::util::USER_AGENT)
-            .default_headers(dsp_api_default_headers())
-            .build()
-            .map_err(|e| Diagnostic::Internal(format!("failed to build SPARQL HTTP client: {e}")))?;
+/// Send one query to `POST /admin/sparql/query` and relay the store's answer.
+///
+/// `timeout_flag` is the command-line flag that sets `timeout_secs`, if the
+/// calling command has one, so that the timeout message can name it.
+fn sparql_post(
+    server: &str,
+    token: &str,
+    query: &str,
+    accept: &str,
+    timeout_secs: u64,
+    timeout_flag: Option<&str>,
+) -> Result<crate::client::sparql::SparqlResponse, Diagnostic> {
+    let url = format!("{}/admin/sparql/query", server.trim_end_matches('/'));
 
-        let req = sparql_client
-            .post(&url)
-            .bearer_auth(token)
-            .header(reqwest::header::CONTENT_TYPE, "application/sparql-query")
-            .header(reqwest::header::ACCEPT, accept)
-            .body(query.to_string());
+    tracing::debug!(method = "POST", url = %url, "sparql_post: sending request");
 
-        let response = req.send().map_err(|e| {
-            // D17: the message must make a client-side timeout
-            // distinguishable from the server's own 504 — reqwest's
-            // `is_timeout()` covers both connect and read timeouts, and
-            // there is no separate variant for each, so name the client-side
-            // origin explicitly rather than leaving a bare `e.to_string()`
-            // that could be misread as the server's guardrail.
-            if e.is_timeout() {
-                Diagnostic::Network(format!(
-                    // `url` sanitised for the same reason as the 404 message.
-                    "SPARQL request to {} timed out on the client side \
-                     after {timeout_secs}s (--timeout) — this is distinct from \
-                     the server's own passthrough timeout, which would come \
-                     back as an HTTP 504: {e}",
-                    crate::util::text::sanitise_and_cap(&url)
-                ))
-            } else {
-                Diagnostic::Network(e.to_string())
+    // Built per call, not once in `HttpDspClient::new()`: the timeout is the
+    // caller's, and a client built at startup could not carry it.
+    //
+    // `.timeout()` bounds the whole request. `read_timeout`, a true inactivity
+    // bound, exists only on reqwest's async client, which this blocking client
+    // layer does not use (dsp-cli/ADR-0008).
+    //
+    // Redirects are not followed (dsp-cli/ADR-0016): a 307 or 308 would replay
+    // the query text to whatever host it names.
+    let sparql_client = super::tls::client_builder()
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(timeout_secs))
+        .redirect(reqwest::redirect::Policy::none())
+        .user_agent(crate::util::USER_AGENT)
+        .default_headers(dsp_api_default_headers())
+        .build()
+        .map_err(|e| Diagnostic::Internal(format!("failed to build SPARQL HTTP client: {e}")))?;
+
+    let req = sparql_client
+        .post(&url)
+        .bearer_auth(token)
+        .header(reqwest::header::CONTENT_TYPE, "application/sparql-query")
+        .header(reqwest::header::ACCEPT, accept)
+        .body(query.to_string());
+
+    let response = req.send().map_err(|e| {
+        Diagnostic::Network(sparql_send_error(
+            e.is_connect(),
+            e.is_timeout(),
+            &url,
+            timeout_secs,
+            timeout_flag,
+            &e.to_string(),
+        ))
+    })?;
+
+    let status = response.status();
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_string());
+    let body = response.bytes().map_err(|e| Diagnostic::Network(e.to_string()))?;
+
+    tracing::debug!(
+        status = status.as_u16(),
+        content_type = content_type.as_deref().unwrap_or(""),
+        "sparql_post: received response"
+    );
+
+    match classify_sparql_status(status.as_u16(), content_type.as_deref(), &body, &url) {
+        SparqlOutcome::DspApiError(diag) => Err(diag),
+        SparqlOutcome::Relay => {
+            if !status.is_success() {
+                // Built inside the macro: `tracing` evaluates its arguments
+                // only when the callsite is enabled, so at default
+                // verbosity this costs nothing. Computed outside the macro, it
+                // would decode and strip the body of every non-2xx relay, even
+                // when nothing logs it.
+                tracing::trace!(
+                    "sparql_post: non-2xx relay body preview (capped): {}",
+                    crate::util::text::sanitise_bytes_for_prose(&body)
+                );
             }
-        })?;
-
-        let status = response.status();
-        let content_type = response
-            .headers()
-            .get(reqwest::header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .map(|s| s.to_string());
-        let body = response.bytes().map_err(|e| Diagnostic::Network(e.to_string()))?;
-
-        tracing::debug!(
-            status = status.as_u16(),
-            content_type = content_type.as_deref().unwrap_or(""),
-            "sparql_query: received response"
-        );
-
-        match classify_sparql_status(status.as_u16(), content_type.as_deref(), &body, &url) {
-            SparqlOutcome::DspApiError(diag) => Err(diag),
-            SparqlOutcome::Relay => {
-                if !status.is_success() {
-                    // Built inside the macro: `tracing` evaluates its arguments
-                    // only when the callsite is enabled, so at default
-                    // verbosity this costs nothing. Computing it eagerly meant
-                    // decoding and stripping the body on every non-2xx relay
-                    // to produce a string nobody reads.
-                    tracing::trace!(
-                        "sparql_query: non-2xx relay body preview (capped): {}",
-                        crate::util::text::sanitise_bytes_for_prose(&body)
-                    );
-                }
-                Ok(
-                    crate::client::sparql::SparqlResponse {
-                        status: status.as_u16(),
-                        content_type,
-                        body: body.to_vec(),
-                    },
-                )
-            }
+            Ok(crate::client::sparql::SparqlResponse { status: status.as_u16(), content_type, body: body.to_vec() })
         }
+    }
+}
+
+/// The message for a SPARQL request that got no response.
+///
+/// A connect timeout sets both `is_connect` and `is_timeout`, so the connect
+/// case comes first: connecting has its own, shorter limit.
+fn sparql_send_error(
+    is_connect: bool,
+    is_timeout: bool,
+    url: &str,
+    timeout_secs: u64,
+    timeout_flag: Option<&str>,
+    detail: &str,
+) -> String {
+    // `url` is built from `--server`, which may come from a `.env` file.
+    let url = crate::util::text::sanitise_and_cap(url);
+    if is_connect {
+        format!("could not connect to {url} — check the network, or the VPN if the server needs one: {detail}")
+    } else if is_timeout {
+        let flag = timeout_flag.map(|f| format!(" ({f})")).unwrap_or_default();
+        format!(
+            "SPARQL request to {url} timed out on the client side after {timeout_secs}s{flag} — this is \
+             distinct from the server's own passthrough timeout, which would come back as an HTTP 504: {detail}"
+        )
+    } else {
+        detail.to_string()
     }
 }
 
@@ -3569,16 +3589,15 @@ fn classify_sparql_status(status: u16, content_type: Option<&str>, body: &[u8], 
 }
 
 /// Parse a dsp-api typed-error `{"message": …}` body, if it parses as such.
-/// Never assumes the body parses (D8's note on `413`/`415` having no
-/// contracted body carries over defensively to the `500`-`504` row too).
+/// Never assumes the body parses: `413` and `415` have no contracted body, and
+/// `500`-`504` are treated the same way.
 ///
 /// The parsed `message` is sanitised and capped like any other server-supplied
 /// text. This gate only proves the body is JSON carrying a `message` key — it
 /// cannot prove dsp-api *authored* it. The store, an intermediate proxy, or a
 /// hostile `--server` can all produce that shape, and the result is printed as
-/// prose to a terminal by `main.rs` (this leaf's `output_format()` is `None`).
-/// D7's invariant is "stderr is prose and is sanitised", with no carve-out for
-/// a body that happens to parse.
+/// prose to a terminal by `main.rs`, or in the JSON error of a command with `--format`.
+/// Server text that reaches stderr is sanitised, whether or not the body parses.
 fn parse_sparql_error_message(content_type: Option<&str>, body: &[u8]) -> Option<String> {
     if !content_type.unwrap_or("").starts_with("application/json") {
         return None;
@@ -3595,6 +3614,40 @@ fn parse_sparql_error_message(content_type: Option<&str>, body: &[u8]) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ---------------------------------------------------------------------------
+    // `sparql_send_error` unit tests
+    // ---------------------------------------------------------------------------
+
+    /// reqwest reports a connect timeout as both a connect error and a timeout.
+    #[test]
+    fn sparql_send_error_connect_timeout_names_no_timeout_setting() {
+        let msg = sparql_send_error(true, true, "https://x.example/q", 3600, Some("--timeout"), "detail");
+        assert!(msg.contains("could not connect to https://x.example/q"), "{msg}");
+        assert!(msg.contains("VPN"), "{msg}");
+        assert!(!msg.contains("3600") && !msg.contains("--timeout"), "{msg}");
+    }
+
+    #[test]
+    fn sparql_send_error_response_timeout_names_the_flag_only_when_there_is_one() {
+        let with_flag = sparql_send_error(false, true, "https://x.example/q", 5, Some("--timeout"), "detail");
+        assert!(
+            with_flag.contains("timed out on the client side after 5s (--timeout)"),
+            "{with_flag}"
+        );
+
+        let without = sparql_send_error(false, true, "https://x.example/q", 5, None, "detail");
+        assert!(without.contains("timed out on the client side after 5s —"), "{without}");
+        assert!(!without.contains("--timeout"), "{without}");
+    }
+
+    #[test]
+    fn sparql_send_error_other_failure_is_the_detail_alone() {
+        assert_eq!(
+            sparql_send_error(false, false, "https://x.example/q", 5, None, "detail"),
+            "detail"
+        );
+    }
 
     // ---------------------------------------------------------------------------
     // `truncate_for_display` unit tests

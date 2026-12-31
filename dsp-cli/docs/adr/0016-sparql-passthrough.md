@@ -47,6 +47,8 @@ Two things this design knowingly does not bound, both proportionate to a CLI tha
 
 There is no `--csv`-to-table rendering and no binding extraction: that would reintroduce the abstraction this command exists to bypass, and it only works for `SELECT`, since `CONSTRUCT` and `DESCRIBE` return a graph. A curated question deserves a curated command, built separately on top of a real answer shape.
 
+`dsp vre holdings report` is such a command. Its fixed queries go through the same request and status mapping, and `src/client/` translates their results into a domain type, so none of the three suspensions applies to it, with one exception: its errors may name the SPARQL passthrough, because a user whose server has the endpoint turned off has to know which one is missing.
+
 ## Consequences
 
 - Raw SPARQL results are outside dsp-cli's output contract: a change to how the store serializes results is not a dsp-cli breaking change.
@@ -68,7 +70,8 @@ There is no `--csv`-to-table rendering and no binding extraction: that would rei
 
 Not yet in code: `dsp vre sparql update`; it is blocked on a dsp-api update passthrough, which does not exist (DEV-6734).
 
-Enforced by: `dsp-cli/tests/sparql_query_http.rs` (byte relay and content type, request shape, the status mapping, redirects not followed), the action's
+Enforced by: `dsp-cli/tests/sparql_query_http.rs` (byte relay and content type, request shape, the status mapping, redirects not followed),
+`dsp-cli/tests/holdings_report_http.rs` (the curated command's translation), the `sparql query` action's
 relay-split unit tests, and `dsp-cli/tests/cli.rs` (`--format`/`--columns` rejected, the `--query`/`--query-file` parsing), run by `just test`
 (**static-analysis**); the live suite against the pinned stack (dsp-cli/ADR-0009); the vocabulary carve-out, the `Debug` that never prints the body, the
 no-post-processing rule, and the client-boundary and no-`unwrap` rules, by **review**.

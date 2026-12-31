@@ -318,6 +318,13 @@ pub(crate) const RESOURCE_DESCRIBE_VALUES_DEFAULT_COLUMNS: &[&str] = &["field", 
 /// Column set for `data-model structure`.
 pub(crate) const DATA_MODEL_STRUCTURE_COLUMNS: &[&str] = &["source", "target", "kind", "field", "target_data_model"];
 
+/// Column set for `holdings report` (one row per year and kind).
+pub(crate) const HOLDINGS_REPORT_COLUMNS: &[&str] = &["year", "kind", "new", "total", "triples", "counted_at"];
+
+/// Default columns for `holdings report` (all three tabular formats). `triples`
+/// and `counted_at` belong to the run and repeat on every row.
+pub(crate) const HOLDINGS_REPORT_DEFAULT_COLUMNS: &[&str] = &["year", "kind", "new", "total"];
+
 /// Column set for `auth login`, `auth status`, and `auth set-token`.
 pub(crate) const AUTH_LOGIN_COLUMNS: &[&str] = &["server", "user", "expires_at", "state"];
 

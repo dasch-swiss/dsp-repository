@@ -44,7 +44,7 @@ operations. The two touch some of the same data but never duplicate each other's
 
 ```
 dsp auth   ...   # login, logout, status, set-token, token
-dsp vre    ...   # VRE reads: project, data-model, resource-type, resource, vocabulary, sparql
+dsp vre    ...   # VRE reads: project, data-model, resource-type, resource, vocabulary, holdings, sparql
 dsp docs   ...   # embedded end-user documentation
 ```
 
@@ -59,8 +59,9 @@ self-contained and reproducible, and a per-directory `.env` file absorbs the rep
 The scope grows as concrete workflows need new commands; it is not fixed up front.
 
 - **Now:** read-only access to the VRE: schema discovery (projects, data models, resource-types
-  and their fields, controlled vocabularies), instance reads (resources and their values), a raw
-  SPARQL passthrough, and the project dump, which downloads a project's data.
+  and their fields, controlled vocabularies), instance reads (resources and their values), the
+  yearly count of a server's holdings, a raw SPARQL passthrough, and the project dump, which
+  downloads a project's data.
 - **Later:** writing resources and values, search, and Repository operations once the DSP
   Repository is in service.
 

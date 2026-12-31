@@ -208,15 +208,34 @@ One of the two things a **Dump** contains; the portion `--skip-assets` keeps.
 _Avoid_: metadata (see _Flagged ambiguities_ — in DaSCH "metadata" is the Repository/DPE descriptive layer, not the project's research data).
 
 **Binary asset**:
-An on-site media file (image, audio, video, document, archive) attached to a resource. The other thing a **Dump** contains; the portion `--skip-assets` omits.
+An on-site media file (image, audio, video, document, text, archive) attached to a resource. The other thing a **Dump** contains; the portion `--skip-assets` omits.
 _Avoid_: file, attachment (too loose).
+
+**Holdings**:
+What a server holds, counted over all its projects by `dsp vre holdings report`: assets per year in five kinds, and **triples**.
+The kinds are `images` (raster and vector), `videos`, `audios`, `text_files` (the **Representations** `document`, `text` and `archive` together)
+and `external_images`. The first four are **Binary assets**. An asset counts once, whatever the number of its versions, under the kind of its latest version.
+
+**New in a year**:
+An asset is new in the year in which its first version was created on the server. A later version does not make it new again. Imported
+data carries the time of the import, unless the import supplied an earlier date. The **total** of a year is what was held at its end, without what
+had been deleted by then; for the current year, what is held now.
+
+**External image**:
+An image that another IIIF server holds and a resource refers to. Its resource-type is a `still-image` **Representation**, but it is no **Binary asset**
+of this server, so the **Holdings** count it apart.
+
+**Triple**:
+The unit RDF data is counted in: one statement. The **Holdings** give the number on the whole server, administrative and permission records included,
+at the time of the run; triples carry no date, so there is no number for an earlier time.
 
 **SPARQL query**:
 A query written in SPARQL 1.1, DSP-API's underlying triplestore's own query language, sent raw and unabstracted via `dsp vre sparql query`
 (`POST /admin/sparql/query`, `docs/adr/0016-sparql-passthrough.md`). Unlike every other dsp-cli noun, this is not translated at the dsp-cli/ADR-0001 boundary:
 SPARQL is a W3C standard the user invokes directly, not DSP-API jargon for a domain concept. The response is the store's own document,
 byte-verbatim, in a store-negotiated media type — dsp-cli does not interpret it.
-_Avoid_ using "SPARQL"/"query" (in this sense) outside `dsp vre sparql query`'s own surface and messages — see **triplestore**, below, for the same scoping.
+_Avoid_ using "SPARQL"/"query" (in this sense) outside `dsp vre sparql query`'s own surface and messages, and the errors of a curated command
+built on the same endpoint (`dsp vre holdings report`), whose user needs to know which endpoint failed. See **triplestore**, below.
 
 **Passthrough**:
 The design of `dsp vre sparql query`'s endpoint: DSP-API relays the request to the triplestore and the response back, unmodified except for
@@ -227,8 +246,8 @@ _Avoid_ using "passthrough" for any other command — it names this one specific
 **Triplestore**:
 The RDF store underlying a DSP-API server (Fuseki in practice) — DSP-API's storage layer for **Structured data**, above. dsp-cli has no direct
 connection to it; every access goes through DSP-API. This word is admissible in user-facing text **only** in `dsp vre sparql query`'s own surface,
-docs and messages — the command where the user has explicitly opted into the layer below DSP-API's usual abstraction. Every other command must keep
-speaking dsp-cli/DSP-API vocabulary, never "the triplestore".
+docs and messages — the command where the user has explicitly opted into the layer below DSP-API's usual abstraction — and in the errors of a
+curated command built on the same endpoint. Every other command must keep speaking dsp-cli/DSP-API vocabulary, never "the triplestore".
 _Avoid_ using "triplestore" anywhere else in help text, error messages, or docs — say "the server" instead.
 
 ## Authentication

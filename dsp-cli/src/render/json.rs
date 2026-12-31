@@ -21,10 +21,12 @@ use serde_json::json;
 
 use crate::diagnostic::Diagnostic;
 use crate::model::{
-    DataModelDetail, DataModelStructure, DatePoint, ProjectDetail, ResourceDetail, ValueContent, VocabularyDetail,
+    DataModelDetail, DataModelStructure, DatePoint, HoldingsReport, ProjectDetail, ResourceDetail, ValueContent,
+    VocabularyDetail,
 };
 use crate::render::auth::{AuthLoginOutcome, AuthLogoutOutcome, AuthSetTokenOutcome, AuthStatusOutcome};
 use crate::render::dump::{DumpDeleteOutcome, DumpOutcome};
+use crate::render::holdings::format_counted_at;
 use crate::render::vocabulary::{NestedVocabularyNode, nest_vocabulary_detail};
 use crate::render::{
     DataModelListView, MetaContext, ProjectListView, Renderer, ResourceListPagination, ResourceListView,
@@ -899,6 +901,36 @@ impl Renderer for JsonRenderer {
         let obj = json!({
             "_meta": meta_block(meta, 0),
             "data": data,
+        });
+        writeln!(
+            self.out,
+            "{}",
+            serde_json::to_string(&obj).map_err(|e| Diagnostic::Internal(format!("json serialisation error: {e}")))?
+        )?;
+        Ok(())
+    }
+
+    fn holdings_report(&mut self, report: &HoldingsReport, meta: &MetaContext) -> Result<(), Diagnostic> {
+        let years: Vec<serde_json::Value> = report
+            .years
+            .iter()
+            .map(|entry| {
+                let mut year = serde_json::Map::new();
+                year.insert("year".into(), entry.year.into());
+                for (kind, holdings) in entry.iter() {
+                    year.insert(kind.key().into(), json!({"new": holdings.new, "total": holdings.total}));
+                }
+                year.into()
+            })
+            .collect();
+
+        let obj = json!({
+            "_meta": meta_block(meta, 0),
+            "data": {
+                "triples": report.triples,
+                "counted_at": format_counted_at(report),
+                "years": years,
+            },
         });
         writeln!(
             self.out,

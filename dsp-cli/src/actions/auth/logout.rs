@@ -206,6 +206,14 @@ mod tests {
         ) -> Result<(), Diagnostic> {
             unimplemented!("not exercised by this file's tests")
         }
+
+        fn holdings_report(
+            &mut self,
+            _report: &crate::model::HoldingsReport,
+            _meta: &MetaContext,
+        ) -> Result<(), Diagnostic> {
+            unimplemented!("not exercised by this file's tests")
+        }
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────

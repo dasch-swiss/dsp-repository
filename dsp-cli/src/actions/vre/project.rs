@@ -1361,6 +1361,10 @@ mod tests {
         ) -> Result<crate::client::sparql::SparqlResponse, Diagnostic> {
             Err(Diagnostic::Internal("not used in this test".into()))
         }
+
+        fn holdings(&self, _server: &str, _token: &str) -> Result<crate::model::HoldingsCounts, Diagnostic> {
+            Err(Diagnostic::Internal("not used in this test".into()))
+        }
     }
 
     // ── RecordingRenderer ─────────────────────────────────────────────────────
@@ -1512,6 +1516,14 @@ mod tests {
         fn vocabulary_describe(
             &mut self,
             _detail: &crate::model::VocabularyDetail,
+            _meta: &MetaContext,
+        ) -> Result<(), Diagnostic> {
+            unimplemented!("not exercised by this file's tests")
+        }
+
+        fn holdings_report(
+            &mut self,
+            _report: &crate::model::HoldingsReport,
             _meta: &MetaContext,
         ) -> Result<(), Diagnostic> {
             unimplemented!("not exercised by this file's tests")

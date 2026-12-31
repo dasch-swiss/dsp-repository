@@ -64,6 +64,14 @@ const AFTER_HELP_VOCABULARY_DESCRIBE: &str = "Columns (--columns): node_iri, num
      A node IRI (e.g. pasted from `resource describe --values`) resolves upward to its vocabulary automatically; the addressed node is marked in prose/json output (not in tabular columns — match on node_iri instead).\n\
      --subtree narrows output to the addressed node's own branch; it requires a node IRI — a bare name or a root IRI with --subtree is a usage error.";
 
+const AFTER_HELP_HOLDINGS_REPORT: &str = "Columns (--columns): year, kind, new, total, triples, counted_at\n\
+     Default columns: year, kind, new, total\n\n\
+     An asset is new in the year its first version was created; replacing it later does not count again. \
+     The total of a year is what was held at its end, without assets deleted by then; for the current year it is what is held now.\n\
+     text_files are documents, texts and archives. external_images are held by another server and are not part of images.\n\
+     triples is the number on the whole server at the time of the run. It has no history, so it does not change with --year.\n\n\
+     Requires a system-administrator token (`dsp auth login` or DSP_TOKEN). Counting takes up to a few minutes on a large server. See also: `dsp docs workflows`";
+
 const AFTER_HELP_AUTH_LOGIN: &str = "Columns (--columns): server, user, expires_at, state";
 
 const AFTER_HELP_AUTH_STATUS: &str = "Columns (--columns): server, user, expires_at, state";
@@ -294,6 +302,9 @@ impl Cli {
                     VocabularyCmd::List(args) => Some(args.format.resolve()),
                     VocabularyCmd::Describe(args) => Some(args.format.resolve()),
                 },
+                VreCmd::Holdings { cmd } => match cmd {
+                    HoldingsCmd::Report(args) => Some(args.format.resolve()),
+                },
                 // No Renderer, no --format (D2, plan 035) — same carve-out as
                 // AuthCmd::Token(_): stdout is a store-authored byte stream,
                 // not dsp-cli's envelope, so the update-notice gate stays silent.
@@ -339,6 +350,9 @@ impl Cli {
                 VreCmd::Vocabulary { cmd } => match cmd {
                     VocabularyCmd::List(args) => args.server.as_deref(),
                     VocabularyCmd::Describe(args) => args.server.as_deref(),
+                },
+                VreCmd::Holdings { cmd } => match cmd {
+                    HoldingsCmd::Report(args) => args.server.as_deref(),
                 },
                 VreCmd::Sparql { cmd } => match cmd {
                     SparqlCmd::Query(args) => args.server.as_deref(),
@@ -530,6 +544,14 @@ pub enum VreCmd {
     Vocabulary {
         #[command(subcommand)]
         cmd: VocabularyCmd,
+    },
+
+    /// Count what the server holds: assets per kind and year, and triples.
+    ///
+    /// Requires a system-administrator token. See also: dsp docs workflows
+    Holdings {
+        #[command(subcommand)]
+        cmd: HoldingsCmd,
     },
 
     /// Raw SPARQL 1.1 query passthrough to the server's own triplestore.
@@ -1074,6 +1096,43 @@ pub struct VocabularyDescribeArgs {
     pub format: FormatArgs,
 }
 
+// ── vre holdings ─────────────────────────────────────────────────────────────
+
+/// Holdings verb subcommands.
+#[derive(Debug, Subcommand)]
+pub enum HoldingsCmd {
+    /// Print new and held assets per year, and the number of triples.
+    ///
+    /// These are the numbers for the yearly SNSF report.
+    ///
+    /// See also: dsp docs workflows
+    Report(HoldingsReportArgs),
+}
+
+/// Arguments for `dsp vre holdings report`.
+///
+/// Counts images, videos, audios, text files and external images over all
+/// projects of the server.
+///
+/// **Requires a system-administrator token.** Obtain one via
+/// `dsp auth login --server <server>` or set the `DSP_TOKEN` environment
+/// variable.
+#[derive(Debug, Args)]
+#[command(after_help = AFTER_HELP_HOLDINGS_REPORT)]
+pub struct HoldingsReportArgs {
+    /// DSP server URL or shortcut (e.g. `https://api.example.org` or `prod`).
+    /// Can also be set via the `DSP_SERVER` environment variable or a `.env` file.
+    #[arg(short = 's', long, env = "DSP_SERVER")]
+    pub server: Option<String>,
+
+    /// Show only this year. Default: every year since the first asset arrived.
+    #[arg(long, value_name = "YYYY", value_parser = clap::value_parser!(i32).range(1..=9999))]
+    pub year: Option<i32>,
+
+    #[command(flatten)]
+    pub format: FormatArgs,
+}
+
 // ── vre sparql ───────────────────────────────────────────────────────────────
 
 /// Sparql verb subcommands.
@@ -1158,10 +1217,10 @@ mod tests {
     use super::*;
     use crate::render::{
         AUTH_LOGIN_COLUMNS, AUTH_LOGOUT_COLUMNS, DATA_MODEL_DESCRIBE_COLUMNS, DATA_MODEL_STRUCTURE_COLUMNS,
-        DATA_MODELS_COLUMNS, Format, HeaderMode, PROJECT_DUMP_COLUMNS, PROJECT_DUMP_DELETED_COLUMNS, PROJECTS_COLUMNS,
-        RESOURCE_DESCRIBE_COLUMNS, RESOURCE_DESCRIBE_VALUES_COLUMNS, RESOURCE_DESCRIBE_VALUES_DEFAULT_COLUMNS,
-        RESOURCE_LIST_COLUMNS, RESOURCE_TYPE_DESCRIBE_COLUMNS, RESOURCE_TYPES_COLUMNS, VOCABULARIES_COLUMNS,
-        VOCABULARY_DESCRIBE_COLUMNS,
+        DATA_MODELS_COLUMNS, Format, HOLDINGS_REPORT_COLUMNS, HOLDINGS_REPORT_DEFAULT_COLUMNS, HeaderMode,
+        PROJECT_DUMP_COLUMNS, PROJECT_DUMP_DELETED_COLUMNS, PROJECTS_COLUMNS, RESOURCE_DESCRIBE_COLUMNS,
+        RESOURCE_DESCRIBE_VALUES_COLUMNS, RESOURCE_DESCRIBE_VALUES_DEFAULT_COLUMNS, RESOURCE_LIST_COLUMNS,
+        RESOURCE_TYPE_DESCRIBE_COLUMNS, RESOURCE_TYPES_COLUMNS, VOCABULARIES_COLUMNS, VOCABULARY_DESCRIBE_COLUMNS,
     };
 
     /// Helper: construct a minimal FormatArgs with only the given flags set;
@@ -1416,6 +1475,17 @@ mod tests {
                  help says \"{extracted}\" but const says \"{expected}\""
             );
         }
+
+        // HOLDINGS_REPORT names its columns and its default columns on the first two lines.
+        let mut hr_lines = AFTER_HELP_HOLDINGS_REPORT.lines();
+        assert_eq!(
+            hr_lines.next(),
+            Some(format!("Columns (--columns): {}", HOLDINGS_REPORT_COLUMNS.join(", ")).as_str())
+        );
+        assert_eq!(
+            hr_lines.next(),
+            Some(format!("Default columns: {}", HOLDINGS_REPORT_DEFAULT_COLUMNS.join(", ")).as_str())
+        );
 
         // PROJECT_DUMP is bespoke (two-mode literal) — check it structurally.
         let dump_extracted = extract_columns_part(AFTER_HELP_PROJECT_DUMP);

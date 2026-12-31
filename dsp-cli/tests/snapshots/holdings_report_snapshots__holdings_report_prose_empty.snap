@@ -1,0 +1,11 @@
+---
+source: dsp-cli/tests/holdings_report_snapshots.rs
+expression: "render_with(ProseRenderer::with_writer, &empty_report())"
+---
+holdings on https://api.dasch.swiss (new in the year, total at its end or now):
+
+  no assets
+
+  triples on the whole server: 12345678 (counted 2026-12-31 13:48 UTC)
+
+[authenticated as admin@example.org on https://api.dasch.swiss]

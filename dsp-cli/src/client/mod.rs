@@ -7,6 +7,7 @@
 //! here — see `dsp-cli/CONTEXT.md`.
 
 mod builtins;
+mod holdings;
 pub mod http;
 pub(crate) mod jwt;
 pub mod sparql;
@@ -20,8 +21,8 @@ use sparql::SparqlResponse;
 use crate::diagnostic::Diagnostic;
 use crate::model::auth::LoginResponse;
 use crate::model::{
-    CreateDumpOutcome, DataModel, DataModelDetail, DataModelStructure, DumpTask, Project, ProjectDetail, ProjectRef,
-    ResourceDetail, ResourcePage, ResourceTypeDetail, Vocabulary, VocabularyTree,
+    CreateDumpOutcome, DataModel, DataModelDetail, DataModelStructure, DumpTask, HoldingsCounts, Project,
+    ProjectDetail, ProjectRef, ResourceDetail, ResourcePage, ResourceTypeDetail, Vocabulary, VocabularyTree,
 };
 
 /// The `DspClient` trait. Methods are added as commands need them.
@@ -443,4 +444,11 @@ pub trait DspClient {
         accept: &str,
         timeout_secs: u64,
     ) -> Result<SparqlResponse, Diagnostic>;
+
+    /// Count the assets on `server` per kind and year, and its triples.
+    ///
+    /// Built on the same endpoint as [`Self::sparql_query`], with fixed queries and
+    /// a translated result, so it needs a `SystemAdmin` token too. Fails as a whole
+    /// when one of its queries fails.
+    fn holdings(&self, server: &str, token: &str) -> Result<HoldingsCounts, Diagnostic>;
 }

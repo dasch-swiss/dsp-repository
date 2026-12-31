@@ -588,6 +588,10 @@ mod tests {
                 .clone()
                 .expect("sparql_query_result must be set when sparql_query is called")
         }
+
+        fn holdings(&self, _server: &str, _token: &str) -> Result<crate::model::HoldingsCounts, Diagnostic> {
+            Err(Diagnostic::Internal("not used in this test".into()))
+        }
     }
 
     fn cfg() -> Config {

@@ -1,0 +1,5 @@
+---
+source: dsp-cli/tests/holdings_report_snapshots.rs
+expression: "render_with(JsonRenderer::with_writer, &report())"
+---
+{"_meta":{"server":"https://api.dasch.swiss","auth":"authenticated as admin@example.org","exit_code":0},"data":{"triples":12345678,"counted_at":"2026-12-31T13:48:05Z","years":[{"year":2023,"images":{"new":1500,"total":1500},"videos":{"new":3,"total":3},"audios":{"new":0,"total":0},"text_files":{"new":20,"total":20},"external_images":{"new":0,"total":0}},{"year":2024,"images":{"new":0,"total":1498},"videos":{"new":0,"total":3},"audios":{"new":0,"total":0},"text_files":{"new":0,"total":20},"external_images":{"new":0,"total":0}},{"year":2025,"images":{"new":123456,"total":124954},"videos":{"new":1,"total":4},"audios":{"new":7,"total":7},"text_files":{"new":5,"total":24},"external_images":{"new":1234567,"total":1234567}}]}}

@@ -31,16 +31,16 @@ use std::time::Duration;
 
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
-use crate::client::DspClient;
 use crate::client::builtins::builtin_field_value_type;
 use crate::client::jwt::extract_exp;
+use crate::client::{DspClient, holdings};
 use crate::diagnostic::Diagnostic;
 use crate::model::auth::LoginResponse;
 use crate::model::resource::{DatePoint, DateValue, FieldValues, FileValue, Value, ValueContent};
 use crate::model::{
     Cardinality, CreateDumpOutcome, DataModel, DataModelDetail, DataModelStructure, DataModelSummary, DumpStatus,
-    DumpTask, Field, LocalizedText, Project, ProjectDescription, ProjectDetail, ProjectRef, Relation, RelationKind,
-    Representation, ResourceAccess, ResourceDetail, ResourcePage, ResourceSummary, ResourceTypeDetail,
+    DumpTask, Field, HoldingsCounts, LocalizedText, Project, ProjectDescription, ProjectDetail, ProjectRef, Relation,
+    RelationKind, Representation, ResourceAccess, ResourceDetail, ResourcePage, ResourceSummary, ResourceTypeDetail,
     ResourceTypeSummary, ResourceVisibility, ValueType, Vocabulary, VocabularyHeader, VocabularyNode, VocabularyTree,
 };
 
@@ -3378,6 +3378,12 @@ project owns the existing dump; cannot safely proceed"
     ) -> Result<crate::client::sparql::SparqlResponse, Diagnostic> {
         sparql_post(server, token, query, accept, timeout_secs, Some("--timeout"))
     }
+
+    fn holdings(&self, server: &str, token: &str) -> Result<HoldingsCounts, Diagnostic> {
+        // Well above the server's own limit, which is what ends a slow query.
+        const TIMEOUT_SECS: u64 = 3600;
+        holdings::count(|query| sparql_post(server, token, query, holdings::ACCEPT, TIMEOUT_SECS, None))
+    }
 }
 
 /// Send one query to `POST /admin/sparql/query` and relay the store's answer.
@@ -3583,16 +3589,15 @@ fn classify_sparql_status(status: u16, content_type: Option<&str>, body: &[u8], 
 }
 
 /// Parse a dsp-api typed-error `{"message": …}` body, if it parses as such.
-/// Never assumes the body parses (D8's note on `413`/`415` having no
-/// contracted body carries over defensively to the `500`-`504` row too).
+/// Never assumes the body parses: `413` and `415` have no contracted body, and
+/// `500`-`504` are treated the same way.
 ///
 /// The parsed `message` is sanitised and capped like any other server-supplied
 /// text. This gate only proves the body is JSON carrying a `message` key — it
 /// cannot prove dsp-api *authored* it. The store, an intermediate proxy, or a
 /// hostile `--server` can all produce that shape, and the result is printed as
-/// prose to a terminal by `main.rs` (this leaf's `output_format()` is `None`).
-/// D7's invariant is "stderr is prose and is sanitised", with no carve-out for
-/// a body that happens to parse.
+/// prose to a terminal by `main.rs`, or in the JSON error of a command with `--format`.
+/// Server text that reaches stderr is sanitised, whether or not the body parses.
 fn parse_sparql_error_message(content_type: Option<&str>, body: &[u8]) -> Option<String> {
     if !content_type.unwrap_or("").starts_with("application/json") {
         return None;

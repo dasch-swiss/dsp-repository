@@ -102,6 +102,39 @@ the whole instance**; if another project occupies the slot, `dump` refuses rathe
 than touching it. See `dsp vre project dump --help` for `--skip-assets`,
 `--output`, `--replace`, and `--delete`.
 
+## Count what a server holds (the yearly SNSF report)
+
+New and held assets per year, and the number of triples, over all projects of a
+server:
+
+```
+dsp auth login -s prod -u admin@example.org     # needs a system administrator
+dsp vre holdings report -s prod                 # every year
+dsp vre holdings report -s prod --year 2025     # one year
+dsp vre holdings report -s prod --format csv > holdings.csv
+```
+
+What the numbers mean:
+
+- An asset is **new** in the year its first version was created. Replacing a
+  file later does not count again. Imported data is new in the year of the
+  import, unless the import supplied an earlier date.
+- The **total** of a year is what was held at its end; for the current year, what
+  is held now. A deleted asset leaves the totals from the year of its deletion on.
+  An asset that was erased leaves no trace, so it is missing from earlier years
+  too, and a past year can come out lower than when it was first reported.
+- `text_files` are documents, texts and archives. `external_images` are held by
+  another server and are not part of `images`. 3D files and placeholders
+  without a file are not counted.
+- **Triples** are counted on the whole server, administrative data included, at
+  the time of the run. They have no history: note the number at the end of each
+  year. With csv, tsv and lines, ask for it with `--columns` (`triples`,
+  `counted_at`).
+
+The command prints everything or fails; it never prints a partial count. The
+server must have the endpoint of `dsp docs sparql` switched on, which is off by
+default; the command says so if it is not.
+
 ## Ask a question the curated commands don't answer
 
 When you need something no `list`/`describe`/`structure` command surfaces —

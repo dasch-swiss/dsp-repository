@@ -1,0 +1,5 @@
+---
+source: dsp-cli/tests/holdings_report_snapshots.rs
+expression: "render_with(JsonRenderer::with_writer, &empty_report())"
+---
+{"_meta":{"server":"https://api.dasch.swiss","auth":"authenticated as admin@example.org","exit_code":0},"data":{"triples":12345678,"counted_at":"2026-12-31T13:48:05Z","years":[]}}

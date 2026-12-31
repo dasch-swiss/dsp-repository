@@ -12,19 +12,21 @@
 use std::io::{self, Write};
 
 use crate::diagnostic::Diagnostic;
-use crate::model::{DataModelDetail, DataModelStructure, ProjectDetail, VocabularyDetail};
+use crate::model::{DataModelDetail, DataModelStructure, HoldingsReport, ProjectDetail, VocabularyDetail};
 use crate::render::auth::{AuthLoginOutcome, AuthLogoutOutcome, AuthSetTokenOutcome, AuthStatusOutcome};
 use crate::render::dump::{DumpDeleteOutcome, DumpOutcome};
+use crate::render::holdings::build_holdings_rows;
 use crate::render::table::render_table_disclosure;
 use crate::render::value::{build_metadata_row, build_value_rows};
 use crate::render::vocabulary::{build_vocabulary_list_rows, build_vocabulary_rows};
 use crate::render::{
     AUTH_LOGIN_COLUMNS, AUTH_LOGOUT_COLUMNS, DATA_MODEL_DESCRIBE_COLUMNS, DATA_MODEL_STRUCTURE_COLUMNS,
-    DATA_MODELS_COLUMNS, DataModelListView, HeaderMode, MetaContext, PROJECT_DUMP_COLUMNS,
-    PROJECT_DUMP_DELETED_COLUMNS, PROJECTS_COLUMNS, ProjectListView, QuoteMode, RESOURCE_DESCRIBE_COLUMNS,
-    RESOURCE_DESCRIBE_VALUES_COLUMNS, RESOURCE_DESCRIBE_VALUES_DEFAULT_COLUMNS, RESOURCE_LIST_COLUMNS,
-    RESOURCE_TYPE_DESCRIBE_COLUMNS, RESOURCE_TYPES_COLUMNS, Renderer, ResourceListView, ResourceTypeListView,
-    TableOptions, TableSpec, VOCABULARIES_COLUMNS, VOCABULARY_DESCRIBE_COLUMNS, VocabularyListView, render_table,
+    DATA_MODELS_COLUMNS, DataModelListView, HOLDINGS_REPORT_COLUMNS, HOLDINGS_REPORT_DEFAULT_COLUMNS, HeaderMode,
+    MetaContext, PROJECT_DUMP_COLUMNS, PROJECT_DUMP_DELETED_COLUMNS, PROJECTS_COLUMNS, ProjectListView, QuoteMode,
+    RESOURCE_DESCRIBE_COLUMNS, RESOURCE_DESCRIBE_VALUES_COLUMNS, RESOURCE_DESCRIBE_VALUES_DEFAULT_COLUMNS,
+    RESOURCE_LIST_COLUMNS, RESOURCE_TYPE_DESCRIBE_COLUMNS, RESOURCE_TYPES_COLUMNS, Renderer, ResourceListView,
+    ResourceTypeListView, TableOptions, TableSpec, VOCABULARIES_COLUMNS, VOCABULARY_DESCRIBE_COLUMNS,
+    VocabularyListView, render_table,
 };
 use crate::util::text::replace_control_chars;
 
@@ -580,6 +582,22 @@ impl Renderer for LinesRenderer {
             all_columns: VOCABULARY_DESCRIBE_COLUMNS,
             rows: &rows,
             default_columns: Some(&["node_iri", "number"]),
+            projected,
+            quote: QuoteMode::Lines,
+            header: HeaderMode::Off,
+        };
+        render_table(&mut *self.out, &spec)?;
+        render_table_disclosure(&mut *self.err, meta)?;
+        Ok(())
+    }
+
+    fn holdings_report(&mut self, report: &HoldingsReport, meta: &MetaContext) -> Result<(), Diagnostic> {
+        let rows = build_holdings_rows(report);
+        let projected = self.options.projected();
+        let spec = TableSpec {
+            all_columns: HOLDINGS_REPORT_COLUMNS,
+            rows: &rows,
+            default_columns: Some(HOLDINGS_REPORT_DEFAULT_COLUMNS),
             projected,
             quote: QuoteMode::Lines,
             header: HeaderMode::Off,

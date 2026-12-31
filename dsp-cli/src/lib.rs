@@ -18,7 +18,8 @@ pub mod update;
 pub(crate) mod util;
 
 use crate::cli::{
-    AuthCmd, Cli, DataModelCmd, ProjectCmd, ResourceCmd, ResourceTypeCmd, SparqlCmd, TopLevel, VocabularyCmd, VreCmd,
+    AuthCmd, Cli, DataModelCmd, HoldingsCmd, ProjectCmd, ResourceCmd, ResourceTypeCmd, SparqlCmd, TopLevel,
+    VocabularyCmd, VreCmd,
 };
 use crate::client::http::HttpDspClient;
 use crate::config::Config;
@@ -183,6 +184,16 @@ pub fn run(cli: Cli) -> Result<(), Diagnostic> {
                     let opts = args.format.table_options(fmt)?;
                     let mut renderer = fmt.into_renderer_with_options(opts);
                     actions::vre::vocabulary::describe(&args, &cfg, &client, &mut *renderer)
+                }
+            },
+            VreCmd::Holdings { cmd } => match cmd {
+                HoldingsCmd::Report(args) => {
+                    let cfg = Config::resolve(args.server.as_deref(), allow_insecure)?;
+                    let client = HttpDspClient::new()?;
+                    let fmt = args.format.resolve();
+                    let opts = args.format.table_options(fmt)?;
+                    let mut renderer = fmt.into_renderer_with_options(opts);
+                    actions::vre::holdings::report(&args, &cfg, &client, &mut *renderer)
                 }
             },
             // No renderer, no table_options (dsp-cli/ADR-0016): the response is a

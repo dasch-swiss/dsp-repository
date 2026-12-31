@@ -1,0 +1,15 @@
+---
+source: dsp-cli/tests/holdings_report_snapshots.rs
+expression: "render_with(ProseRenderer::with_writer, &report())"
+---
+holdings on https://api.dasch.swiss (new in the year, total at its end or now):
+
+                 images       videos       audios   text files    external images
+  year      new   total   new  total   new  total   new  total       new    total
+  2023     1500    1500     3      3     0      0    20     20         0        0
+  2024        0    1498     0      3     0      0     0     20         0        0
+  2025   123456  124954     1      4     7      7     5     24   1234567  1234567
+
+  triples on the whole server: 12345678 (counted 2026-12-31 13:48 UTC)
+
+[authenticated as admin@example.org on https://api.dasch.swiss]

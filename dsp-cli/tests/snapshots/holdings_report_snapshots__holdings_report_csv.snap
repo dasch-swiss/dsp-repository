@@ -1,0 +1,20 @@
+---
+source: dsp-cli/tests/holdings_report_snapshots.rs
+expression: "render_with(CsvRenderer::with_writer, &report())"
+---
+year,kind,new,total
+2023,images,1500,1500
+2023,videos,3,3
+2023,audios,0,0
+2023,text_files,20,20
+2023,external_images,0,0
+2024,images,0,1498
+2024,videos,0,3
+2024,audios,0,0
+2024,text_files,0,20
+2024,external_images,0,0
+2025,images,123456,124954
+2025,videos,1,4
+2025,audios,7,7
+2025,text_files,5,24
+2025,external_images,1234567,1234567

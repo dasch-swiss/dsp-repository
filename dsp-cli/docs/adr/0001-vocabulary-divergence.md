@@ -31,7 +31,8 @@ The word "vocabulary" elsewhere in dsp-cli's docs is a mass noun ("the vocabular
 ## Raw surface
 
 `SPARQL` and `triplestore` are admissible in user-facing text only on `dsp vre sparql query`, the one command whose payload is the raw layer.
-Every other command keeps translating. The carve-out is stated in [dsp-cli/ADR-0016](0016-sparql-passthrough.md).
+Every other command keeps translating. A curated command built on the same endpoint (`dsp vre holdings report`) translates its result,
+but its errors may name the endpoint, because the endpoint is what fails. The carve-out is stated in [dsp-cli/ADR-0016](0016-sparql-passthrough.md).
 
 ## Considered Options
 

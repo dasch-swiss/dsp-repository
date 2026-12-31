@@ -83,6 +83,7 @@ dsp vre data-model    list / describe a project's data-models; show their struct
 dsp vre resource-type list / describe resource-types and their fields
 dsp vre resource      list / describe instance data (add --values for field contents)
 dsp vre vocabulary    list / describe a project's controlled vocabularies
+dsp vre holdings      count a server's assets per year, and its triples (SystemAdmin)
 dsp vre sparql        raw SPARQL passthrough to the server's triplestore (SystemAdmin)
 dsp docs              read the built-in documentation
 ```

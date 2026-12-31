@@ -1425,7 +1425,7 @@ crate. Vocabulary: root [`CONTEXT.md`](CONTEXT.md)
 - **Key entities:** `DspClient`, `HttpDspClient`, `Renderer`, `Diagnostic`, `Config`, `AuthCache`,
   `UpdateCheckCache`
 - **Public interface:** the `dsp` command surface (`auth`; `vre project | data-model |
-  resource-type | resource | vocabulary | sparql`; `docs`); the `dsp-cli` crate published on crates.io (`cargo publish` from its standalone `dsp-cli/Cargo.toml` and `dsp-cli/Cargo.lock`; Bazel builds the binary as
+  resource-type | resource | vocabulary | holdings | sparql`; `docs`); the `dsp-cli` crate published on crates.io (`cargo publish` from its standalone `dsp-cli/Cargo.toml` and `dsp-cli/Cargo.lock`; Bazel builds the binary as
   `//dsp-cli:dsp`, whose version in `dsp-cli/BUILD.bazel` release-please updates with the manifest's). Its lib target `dsp_cli` exists for the crate's own tests, not for other crates.
   Besides DSP-API, the binary calls one other endpoint: the crates.io sparse index, for the update
   check (dsp-cli/ADR-0015).

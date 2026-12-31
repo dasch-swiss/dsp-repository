@@ -13,6 +13,7 @@ pub mod auth;
 pub mod csv;
 pub mod dump;
 pub mod format;
+pub(crate) mod holdings;
 pub mod json;
 pub mod lines;
 pub mod progress;
@@ -28,16 +29,16 @@ pub use auth::{AuthLoginOutcome, AuthLogoutOutcome, AuthSetTokenOutcome, AuthSta
 pub use dump::{DumpDeleteOutcome, DumpEvent, DumpOutcome};
 pub use format::Format;
 pub use progress::{HumanProgress, JsonProgress, ProgressReporter};
-// Re-exported for plan 020 steps 2–5: renderer methods, engine error hints,
-// and CLI `after_help` drift-guard tests.
+// Shared by the renderer methods, the engine error hints and the CLI `after_help`
+// drift-guard tests.
 pub(crate) use table::{
     AUTH_LOGIN_COLUMNS, AUTH_LOGOUT_COLUMNS, DATA_MODEL_DESCRIBE_COLUMNS, DATA_MODEL_STRUCTURE_COLUMNS,
-    DATA_MODELS_COLUMNS, PROJECT_DUMP_COLUMNS, PROJECT_DUMP_DELETED_COLUMNS, PROJECTS_COLUMNS, QuoteMode,
-    RESOURCE_DESCRIBE_COLUMNS, RESOURCE_DESCRIBE_VALUES_COLUMNS, RESOURCE_DESCRIBE_VALUES_DEFAULT_COLUMNS,
-    RESOURCE_LIST_COLUMNS, RESOURCE_TYPE_DESCRIBE_COLUMNS, RESOURCE_TYPE_DESCRIBE_DEFAULT_COLUMNS,
-    RESOURCE_TYPES_COLUMNS, RESOURCE_TYPES_DEFAULT_COLUMNS, TableSpec, VOCABULARIES_COLUMNS,
-    VOCABULARIES_COUNTED_DEFAULT_COLUMNS, VOCABULARIES_DEFAULT_COLUMNS, VOCABULARY_DESCRIBE_COLUMNS,
-    VOCABULARY_DESCRIBE_DEFAULT_COLUMNS, render_table,
+    DATA_MODELS_COLUMNS, HOLDINGS_REPORT_COLUMNS, HOLDINGS_REPORT_DEFAULT_COLUMNS, PROJECT_DUMP_COLUMNS,
+    PROJECT_DUMP_DELETED_COLUMNS, PROJECTS_COLUMNS, QuoteMode, RESOURCE_DESCRIBE_COLUMNS,
+    RESOURCE_DESCRIBE_VALUES_COLUMNS, RESOURCE_DESCRIBE_VALUES_DEFAULT_COLUMNS, RESOURCE_LIST_COLUMNS,
+    RESOURCE_TYPE_DESCRIBE_COLUMNS, RESOURCE_TYPE_DESCRIBE_DEFAULT_COLUMNS, RESOURCE_TYPES_COLUMNS,
+    RESOURCE_TYPES_DEFAULT_COLUMNS, TableSpec, VOCABULARIES_COLUMNS, VOCABULARIES_COUNTED_DEFAULT_COLUMNS,
+    VOCABULARIES_DEFAULT_COLUMNS, VOCABULARY_DESCRIBE_COLUMNS, VOCABULARY_DESCRIBE_DEFAULT_COLUMNS, render_table,
 };
 // TableOptions and HeaderMode are public: integration tests in `tests/` construct
 // renderers with specific options via `with_options`. The column-set consts are
@@ -53,8 +54,8 @@ pub use table::{HeaderMode, TableOptions};
 
 use crate::diagnostic::Diagnostic;
 use crate::model::{
-    DataModel, DataModelDetail, DataModelStructure, Project, ProjectDetail, ResourceDetail, ResourceSummary,
-    ResourceType, ResourceTypeDetail, Vocabulary, VocabularyDetail,
+    DataModel, DataModelDetail, DataModelStructure, HoldingsReport, Project, ProjectDetail, ResourceDetail,
+    ResourceSummary, ResourceType, ResourceTypeDetail, Vocabulary, VocabularyDetail,
 };
 
 /// The data a renderer needs to render a `project list` result.
@@ -350,4 +351,7 @@ pub trait Renderer {
     /// are derived from. Do not "fix" this by narrowing the tree in the action
     /// layer.
     fn vocabulary_describe(&mut self, detail: &VocabularyDetail, meta: &MetaContext) -> Result<(), Diagnostic>;
+
+    /// Render a `dsp vre holdings report` result.
+    fn holdings_report(&mut self, report: &HoldingsReport, meta: &MetaContext) -> Result<(), Diagnostic>;
 }

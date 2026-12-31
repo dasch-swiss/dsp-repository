@@ -70,7 +70,7 @@ dsp-cli/
 │   ├── actions/              # layer 2
 │   │   ├── auth/             # login, logout, set-token, status, token
 │   │   ├── docs.rs           # dsp docs (embedded topics)
-│   │   └── vre/              # project, data_model, resource_type, resource, vocabulary, sparql
+│   │   └── vre/              # project, data_model, resource_type, resource, vocabulary, holdings, sparql
 │   ├── client/               # layer 3a — DspClient trait + HTTP impl
 │   ├── render/               # layer 3b — Renderer trait + format impls
 │   ├── model/                # layer 4 — domain types

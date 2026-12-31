@@ -11,7 +11,9 @@ use std::io::{self, Write};
 use chrono::{DateTime, Utc};
 
 use crate::diagnostic::Diagnostic;
-use crate::model::{DataModelDetail, DataModelStructure, ProjectDetail, VocabularyDetail};
+use crate::model::{
+    DataModelDetail, DataModelStructure, HoldingsKind, HoldingsReport, KindHoldings, ProjectDetail, VocabularyDetail,
+};
 use crate::render::auth::{AuthLoginOutcome, AuthLogoutOutcome, AuthSetTokenOutcome, AuthStatusOutcome};
 use crate::render::dump::{DumpDeleteOutcome, DumpOutcome};
 use crate::render::table::render_prose_footer;
@@ -802,6 +804,64 @@ impl Renderer for ProseRenderer {
             writeln!(self.out, "{indent}{}  {labels}{marker}", node.number)?;
         }
 
+        render_prose_footer(&mut *self.out, meta)?;
+        Ok(())
+    }
+
+    fn holdings_report(&mut self, report: &HoldingsReport, meta: &MetaContext) -> Result<(), Diagnostic> {
+        writeln!(
+            self.out,
+            "holdings on {} (new in the year, total at its end or now):",
+            meta.server_label
+        )?;
+        writeln!(self.out)?;
+
+        if report.years.is_empty() {
+            writeln!(self.out, "  no assets")?;
+        } else {
+            let titles = HoldingsKind::ALL.map(|kind| kind.key().replace('_', " "));
+            // Per kind: the widths of its two number columns, together at least as wide as its
+            // title.
+            let widths: Vec<(usize, usize)> = titles
+                .iter()
+                .enumerate()
+                .map(|(i, title)| {
+                    let width = |header: &str, value: fn(&KindHoldings) -> u64| {
+                        let values = report.years.iter().map(|entry| value(&entry.kinds[i]).to_string().len());
+                        values.max().unwrap_or(0).max(header.len())
+                    };
+                    let new = width("new", |h| h.new);
+                    let total = width("total", |h| h.total);
+                    (new, total.max(title.len().saturating_sub(new + 2)))
+                })
+                .collect();
+
+            write!(self.out, "      ")?;
+            for (title, (new, total)) in titles.iter().zip(&widths) {
+                write!(self.out, "   {title:>width$}", width = new + 2 + total)?;
+            }
+            writeln!(self.out)?;
+            write!(self.out, "  year")?;
+            for (new, total) in &widths {
+                write!(self.out, "   {:>new$}  {:>total$}", "new", "total")?;
+            }
+            writeln!(self.out)?;
+            for entry in &report.years {
+                write!(self.out, "  {}", entry.year)?;
+                for (holdings, (new, total)) in entry.kinds.iter().zip(&widths) {
+                    write!(self.out, "   {:>new$}  {:>total$}", holdings.new, holdings.total)?;
+                }
+                writeln!(self.out)?;
+            }
+        }
+
+        writeln!(self.out)?;
+        writeln!(
+            self.out,
+            "  triples on the whole server: {} (counted {})",
+            report.triples,
+            report.counted_at.format("%Y-%m-%d %H:%M UTC")
+        )?;
         render_prose_footer(&mut *self.out, meta)?;
         Ok(())
     }

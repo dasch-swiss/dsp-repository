@@ -160,6 +160,32 @@ fn help_vre() {
 }
 
 #[test]
+fn help_vre_holdings() {
+    let output = dsp()
+        .args(["vre", "holdings", "--help"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(output).unwrap();
+    insta::assert_snapshot!("help_vre_holdings", text);
+}
+
+#[test]
+fn help_vre_holdings_report() {
+    let output = dsp()
+        .args(["vre", "holdings", "report", "--help"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(output).unwrap();
+    insta::assert_snapshot!("help_vre_holdings_report", text);
+}
+
+#[test]
 fn help_vre_project() {
     let output = dsp()
         .args(["vre", "project", "--help"])

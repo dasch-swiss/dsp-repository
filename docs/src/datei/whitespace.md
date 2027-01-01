@@ -43,7 +43,9 @@ That each run prints as one space deviates from TEI
 ### Precedence
 
 Load decides a gap in this order, the later step winning: the element's
-class, then TEI's model for that class, then `xml:space`, then the
+class, then TEI's model for that class, then `xml:space`, then the default for
+a `pb` or `cb` with `break="no"` in mixed content (no space around it, by
+att.breaking; [`tei.md`](tei.md), "Word and punctuation attributes"), then the
 overrides. The class is one lookup (`content_model::is_element_only`): the
 operator's class for the element's local name when the configuration names
 one, else the table's.

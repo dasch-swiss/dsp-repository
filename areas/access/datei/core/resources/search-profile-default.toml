@@ -35,31 +35,37 @@ kind = "split"
 element = "lb"
 attr = { name = "break", equals = "no" }
 kind = "join"
+trim = "both"
 
 [[rule]]
 element = "pb"
 attr = { name = "break", equals = "no" }
 kind = "join"
+trim = "both"
 
 [[rule]]
 element = "cb"
 attr = { name = "break", equals = "no" }
 kind = "join"
+trim = "both"
 
 [[rule]]
 element = "lb"
 ancestor = "w"
 kind = "join"
+trim = "both"
 
 [[rule]]
 element = "pb"
 ancestor = "w"
 kind = "join"
+trim = "both"
 
 [[rule]]
 element = "cb"
 ancestor = "w"
 kind = "join"
+trim = "both"
 
 [[rule]]
 element = "choice"

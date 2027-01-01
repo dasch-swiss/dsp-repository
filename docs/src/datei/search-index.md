@@ -84,7 +84,9 @@ points and attribute values come from the realisation declaration (below),
 not from rules.
 
 Further rule properties: `trim` (`before`, `after`, `both`) removes the
-whitespace boundary next to the element — `before` the trailing whitespace
+whitespace boundary next to the element, as the default profile does at an `lb`,
+`pb` or `cb` that has `break="no"` (TEI att.breaking) or lies inside a `w` —
+`before` the trailing whitespace
 of the text right before it, `after` the leading whitespace of the node
 right after it. `after` reaches only that next node: if it is an element,
 or the segment ends first, nothing is removed; `inner_whitespace = formatting`

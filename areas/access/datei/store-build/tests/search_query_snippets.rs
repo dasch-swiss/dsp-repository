@@ -589,6 +589,12 @@ fn a_supplied_passage_beside_source_text_is_listed_under_its_element() {
 }
 
 #[test]
+fn a_word_broken_with_break_no_is_shown_whole() {
+    let (_dir, mut db) = indexed_by_default(&["<p>Die Glocken\n<lb break=\"no\"/>\nseil, hier</p>"]);
+    assert_eq!(texts(&entries(&mut db, "glockenseil", "units")), ["Die «Glockenseil», hier"]);
+}
+
+#[test]
 fn text_after_a_line_break_follows_the_separator() {
     let (_dir, mut db) = indexed(
         &[

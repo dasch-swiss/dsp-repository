@@ -214,7 +214,29 @@ fn case_b1_line_breaks() {
              <p>tier-<lb break=\"no\"/>ra</p>\n\
              <p>al<lb break=\"no\"/> huerto</p>"
         ),
-        ["y la tierra era vazia", "tierra", "tierra", "al huerto"]
+        ["y la tierra era vazia", "tierra", "tierra", "alhuerto"]
+    );
+}
+
+#[test]
+fn case_b1_whitespace_beside_a_break_inside_a_word_ends_no_token() {
+    for (body, word) in [
+        ("Glocken\n<lb break=\"no\"/>\nseil", "glockenseil"),
+        ("Kirch<lb break=\"no\"/>\nturm", "kirchturm"),
+        ("Wetter\n<lb break=\"no\"/>hahn", "wetterhahn"),
+        ("Kirch<lb break=\"no\"/>gang", "kirchgang"),
+        ("tier-\n<lb break=\"no\"/>\nra", "tierra"),
+        ("Rat\n<pb break=\"no\" n=\"2\"/>\nhaus", "rathaus"),
+        ("Hand\n<cb break=\"no\"/>\nschuh", "handschuh"),
+        ("<w>Fenster\n<lb/>\nbank</w>", "fensterbank"),
+        ("<w>Fenster\n<pb/>\nbank</w>", "fensterbank"),
+        ("<w>Fenster\n<cb/>\nbank</w>", "fensterbank"),
+    ] {
+        assert_eq!(default_run(&format!("<p>{body}</p>")), [word], "{body}");
+    }
+    assert_eq!(
+        default_run("<p>Dach\n<lb/>\nboden <lb break=\"yes\"/> alt</p>"),
+        ["dach boden alt"]
     );
 }
 
@@ -266,7 +288,7 @@ fn case_b5_line_break_without_break_attribute() {
     let p = overridden(
         |_| false,
         "[[rule]]\nelement = \"lb\"\nattr = { name = \"rend\", equals = \"nohyphen\" }\n\
-         kind = \"join\"\n",
+         kind = \"join\"\ntrim = \"both\"\n",
     );
     let r = run("<p>tier<lb rend=\"nohyphen\"/>ra</p>", Some(&p));
     assert_eq!(r.segments(), ["tierra"]);

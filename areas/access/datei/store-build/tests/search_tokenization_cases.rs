@@ -31,6 +31,7 @@ struct Emitted {
     anchor: Option<NodeId>,
     readings: Vec<ReadingLabel>,
     tokens: Vec<Token>,
+    norm_tokens: Vec<Token>,
     combinations: u64,
     capped: bool,
 }
@@ -149,6 +150,7 @@ fn walk(db: &mut IrDb, view: ViewId, profile: Option<&SearchProfile>) -> Run {
                 anchor: s.anchor_node_id,
                 readings: s.readings.to_vec(),
                 tokens: s.tokens.to_vec(),
+                norm_tokens: s.norm_tokens.to_vec(),
                 combinations: s.combinations,
                 capped: s.capped,
             });
@@ -301,7 +303,7 @@ fn case_d_editorial_interventions_inside_a_word() {
              <p><w>Br<gap extent=\"1 character\"/>hlg.</w></p>"
         ),
         [
-            "monte | monte",
+            "monte",
             "bewerchstellilligen | bewerchstelligen",
             "ideenmäßig",
             "br hlg",
@@ -596,6 +598,20 @@ fn a_variant_point_outside_every_container_chunk_is_not_indexed() {
         units_of("<choice><orig><div>x</div></orig><reg>y</reg></choice>", container),
         []
     );
+}
+
+#[test]
+fn a_chunk_inside_a_supplied_element_outside_every_chunk_is_read_by_the_normalized_sequence() {
+    let body = "<div>ante</div><supplied><div>semen</div></supplied><div>post</div>";
+    let (_dir, mut db, view) = load(&tei(body), container);
+    let words = |tokens: &[Token]| tokens.iter().map(|t| t.normalized.clone()).collect::<Vec<_>>().join(" ");
+    let found: Vec<(i64, String, String)> = walk(&mut db, view, None)
+        .strings
+        .iter()
+        .map(|s| (s.unit, words(&s.tokens), words(&s.norm_tokens)))
+        .collect();
+    let row = |unit, source: &str, normalized: &str| (unit, source.to_string(), normalized.to_string());
+    assert_eq!(found, [row(0, "ante", "ante"), row(1, "", "semen"), row(2, "post", "post")]);
 }
 
 #[test]

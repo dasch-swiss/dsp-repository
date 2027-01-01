@@ -191,7 +191,10 @@ sequences reads it:
 | value | the element's text where diplomatic search finds `text`, else the attribute's value where it finds the attribute's level | the attribute's value where it finds `text`, else the element's text |
 
 Forms of one place that enter the same sequence are the readings of a variant
-point; forms that enter different sequences are one search string.
+point; forms that enter different sequences are one search string. So the
+content of an optional element diplomatic search finds (`del`) is present in one
+reading and absent in another, and a passage with any number of `supplied` is
+one string.
 
 **Which forms diplomatic search finds.** A realisation's `search.diplomatic`
 lists them by level name and replaces the default. Without it, the default

@@ -130,9 +130,33 @@ fn test_optional_deleted_without_declaration_is_read_with_and_without() {
 }
 
 #[test]
-fn test_optional_supplied_is_read_with_and_without_and_its_content_is_normalized_only() {
+fn test_optional_supplied_is_one_string_with_its_content_in_the_normalized_sequence_only() {
     let got = walk("<p>a <supplied>x</supplied> b</p>", None);
-    assert_eq!(got, [pair("a b", "a x b"), pair("a b", "a b")]);
+    assert_eq!(got, [pair("a b", "a x b")]);
+}
+
+#[test]
+fn test_several_supplied_in_a_segment_are_one_string() {
+    let got = walk(
+        "<p>a <supplied>x</supplied> b <supplied>y</supplied> c<supplied>z</supplied></p>",
+        None,
+    );
+    assert_eq!(got, [pair("a b c", "a x b y cz")]);
+}
+
+#[test]
+fn test_supplied_beside_a_deletion_leaves_the_deletions_two_readings() {
+    let got = walk("<p>a <supplied>x</supplied> <del>y</del> b</p>", None);
+    assert_eq!(got, [pair("a y b", "a x y b"), pair("a b", "a x b")]);
+}
+
+#[test]
+fn test_supplied_inside_a_form_of_the_source_sequence_is_not_read() {
+    let got = walk(
+        "<p>a <choice><sic>b<supplied>x</supplied></sic><corr>c</corr></choice> d</p>",
+        None,
+    );
+    assert_eq!(got, [pair("a b d", "a c d")]);
 }
 
 #[test]
@@ -222,10 +246,10 @@ fn test_pretty_printed_pair_reg_first_gives_each_sequence_its_own_gaps() {
 }
 
 #[test]
-fn test_pair_nested_in_an_optional_place_is_read_with_and_without_the_place() {
+fn test_pair_nested_in_supplied_is_read_by_the_normalized_sequence() {
     let got = walk(
         "<p>a <supplied>b <choice><orig>c</orig><reg><hi>s</hi> <hi>t</hi></reg></choice>u</supplied> d</p>",
         None,
     );
-    assert_eq!(got, [pair("a d", "a b s tu d"), pair("a d", "a d")]);
+    assert_eq!(got, [pair("a d", "a b s tu d")]);
 }

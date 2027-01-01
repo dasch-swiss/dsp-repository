@@ -644,14 +644,18 @@ impl<'p> Walker<'p, '_> {
         let name = node.name.as_deref().unwrap_or_default();
         let rule = self.rule_for(t, idx);
         let declared = self.declared(t, idx);
-        match rule.map_or(RuleKind::Join, |r| r.kind) {
-            RuleKind::Omit => return Ok(()),
-            _ if !matches!(declared.host, Host::Plain) => {
-                self.note_outside_subtree(t, idx);
-                return Ok(());
-            }
-            RuleKind::Join | RuleKind::Split => {}
+        if rule.is_some_and(|r| r.kind == RuleKind::Omit) {
+            return Ok(());
         }
+        let mode = match declared.host {
+            Host::Plain => Some(self.mode),
+            Host::Optional { found: false } => realisation::meet(self.mode, realisation::optional_target(false)),
+            _ => None,
+        };
+        let Some(mode) = mode else {
+            self.note_outside_subtree(t, idx);
+            return Ok(());
+        };
         let formatting = rule.is_some_and(|r| r.inner_whitespace == Some(InnerWhitespace::Formatting));
         let qualifier = rule
             .and_then(|r| r.qualifier.as_deref())
@@ -668,7 +672,9 @@ impl<'p> Walker<'p, '_> {
             trailing: false,
             value: value_place(&declared, node),
         };
+        let outer = std::mem::replace(&mut self.mode, mode);
         self.children(t, idx, content)?;
+        self.mode = outer;
         self.close_segment(t)?;
         if is_segment {
             self.anchors.pop();
@@ -737,9 +743,9 @@ impl<'p> Walker<'p, '_> {
         Ok(())
     }
 
-    /// An element hosting an optional place: its content is one reading,
-    /// absent the other. A form diplomatic search does not find (`found`
-    /// false) is read by the normalized sequence only.
+    /// An element hosting an optional place. Where diplomatic search finds
+    /// its level (`found`), its content is one reading, absent the other;
+    /// else the normalized sequence alone reads it, always.
     fn visit_optional(
         &mut self,
         t: &FileTree,
@@ -750,6 +756,12 @@ impl<'p> Walker<'p, '_> {
         let Some(mode) = realisation::meet(self.mode, realisation::optional_target(found)) else {
             return Ok(());
         };
+        if !found {
+            let outer = std::mem::replace(&mut self.mode, mode);
+            self.children(t, idx, content)?;
+            self.mode = outer;
+            return Ok(());
+        }
         let name = t.nodes[idx].name.clone().unwrap_or_default();
         let label = |role| ReadingLabel { element: name.clone(), role, wit: None };
         self.open_point(t, vec![label(ReadingRole::Present), label(ReadingRole::Absent)])?;
@@ -1100,9 +1112,6 @@ impl<'p> Walker<'p, '_> {
                 })
                 .collect();
             let tokens = chars::tokenize(&self.classes, &flats, &self.substitutions);
-            if tokens.is_empty() {
-                continue;
-            }
             // Without a piece that only one sequence reads, the sequences
             // are one.
             let split = flats.iter().any(|f| match f {
@@ -1117,7 +1126,14 @@ impl<'p> Walker<'p, '_> {
             } else {
                 &tokens
             };
-            let doc_orders = tokens.iter().flat_map(|tok| &tok.spans).map(|sp| sp.doc_order);
+            if tokens.is_empty() && norm_tokens.is_empty() {
+                continue;
+            }
+            let doc_orders = tokens
+                .iter()
+                .chain(norm_tokens)
+                .flat_map(|tok| &tok.spans)
+                .map(|sp| sp.doc_order);
             let doc_first = doc_orders.clone().min().unwrap_or_default();
             let doc_last = doc_orders.max().unwrap_or_default();
             let chosen: Vec<ReadingLabel> = sel

@@ -1405,7 +1405,11 @@ impl<'a> Tree<'a> {
                 NodeRole::Ruled { kind: RuleKind::Omit, .. } => false,
                 NodeRole::Ruled { host: Host::Pair { .. }, .. } => x != id,
                 NodeRole::Ruled { host: Host::Optional { found }, .. } => {
-                    (found || self.sequence == Sequence::Normalized) && self.present(&e.name)
+                    if found {
+                        self.present(&e.name)
+                    } else {
+                        self.sequence == Sequence::Normalized
+                    }
                 }
                 NodeRole::Ruled { .. } => true,
             };

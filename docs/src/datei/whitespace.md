@@ -267,8 +267,10 @@ element's `ws_trailing` only in the unit holding its end tag.
 
 A snippet shows the sequence a search matched, not the view's display, and
 prints one space for each gap that is a word boundary in that sequence, a
-Boundary gap included, where the reading text prints nothing: between the two
-forms of a `choice` a snippet can show a space the reading text does not have.
+Boundary gap included, where the reading text prints nothing. The gap between
+the two forms of a `choice` is no boundary of either sequence under the default
+search profile, so `„<choice><orig>Av</orig><reg>Alfa</reg></choice>` shows
+`„Alfa`. Two words with no other gap between them are still shown apart.
 
 The search profile's `inner_whitespace = "formatting"` makes the whitespace
 directly inside its element no word boundary, not the whitespace inside its

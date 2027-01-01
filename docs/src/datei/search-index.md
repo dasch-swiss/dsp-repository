@@ -1153,7 +1153,8 @@ tokens, the source characters between them in the matched reading:
   text before it in the source before the separator and the text after it
   after (`foo<lb/>"<hi>bar</hi>` gives `foo / "bar`); one space for each
   gap between them that is a word boundary in the string's content
-  ([`whitespace.md`](whitespace.md)); and one space after the punctuation
+  ([`whitespace.md`](whitespace.md)), so none for a gap directly inside
+  `formatting` content or before a form of the other token sequence; and one space after the punctuation
   when no whitespace separates the tokens.
 
 A node between the two tokens belongs to the string's own content unless

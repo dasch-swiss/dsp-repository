@@ -92,7 +92,7 @@ Use `-l` (lines) or `--csv`/`--tsv` whenever you intend to pipe into `grep`,
 The one v1 command that needs authentication and writes a file:
 
 ```
-dsp auth login -s prod -u you@example.org      # once; token is cached
+dsp auth login -i -s prod                       # once; asks for user and password
 dsp vre project dump -s prod --project 0803     # writes ./0803-<timestamp>.zip
 ```
 

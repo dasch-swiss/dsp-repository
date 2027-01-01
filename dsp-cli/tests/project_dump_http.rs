@@ -888,10 +888,13 @@ async fn delete_401_returns_auth_required() {
     .expect("blocking thread should not panic");
 
     assert!(result.is_err(), "expected Err for 401 delete");
+    let err = result.unwrap_err();
     assert!(
-        matches!(result.unwrap_err(), Diagnostic::AuthRequired(_)),
+        matches!(err, Diagnostic::AuthRequired(_)),
         "delete 401 must map to Diagnostic::AuthRequired"
     );
+    let command = format!("`dsp auth login -i -s {}`", server.uri());
+    assert!(err.to_string().contains(&command), "{err}");
 }
 
 // ---------------------------------------------------------------------------

@@ -41,6 +41,7 @@ Most project and schema metadata is public and needs no login. Instance data (re
 private projects do:
 
 ```bash
+dsp auth login -i                                       # asks for server, user and password
 dsp auth login --server stage --user you@example.org   # prompts for your password; caches the token
 dsp auth status --server stage                          # shows auth state for that server
 dsp auth token --server stage                            # prints the cached bearer token, for piping

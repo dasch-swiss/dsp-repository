@@ -9,7 +9,7 @@
 | `0` | Success | Command ran, data emitted. |
 | `1` | Runtime error | HTTP failure, network unreachable, server 5xx, malformed response, deserialization mismatch, I/O. |
 | `2` | Usage error | Bad flag, missing required argument, unknown noun-group, unparseable identifier. This matches `clap`'s default for arg-parse failures, so it stays consistent across hand-written and clap-emitted errors. |
-| `3` | Authentication required | Endpoint demands auth and none was provided, or the cached token was rejected (401/403). Distinct from `1` so an agent can decide whether to attempt `dsp auth login` before reporting failure. |
+| `3` | Authentication required | Endpoint demands auth and none was provided, or the cached token was rejected (401/403). Distinct from `1` so an agent knows that someone has to log in, and can hand over the command the message names. |
 
 There are no other exit codes. A new category gets a new code and a rewrite of this record: silent expansion would break callers.
 
@@ -45,7 +45,7 @@ Every top-level error goes through the selected format's `Renderer::diagnostic`.
     "error": {
       "kind": "auth_required",
       "message": "endpoint requires authentication",
-      "hint": "run `dsp auth login --server dev` first"
+      "hint": "run `dsp auth login -i -s dev` first"
     }
   }
   ```

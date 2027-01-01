@@ -13,7 +13,7 @@ use jiff::Timestamp;
 use crate::actions::auth_state::read_auth_state;
 use crate::cli::{ProjectDescribeArgs, ProjectDumpArgs, ProjectListArgs};
 use crate::client::DspClient;
-use crate::config::{AuthCache, Config, resolve_token};
+use crate::config::{AuthCache, Config, login_command, resolve_token};
 use crate::diagnostic::Diagnostic;
 use crate::model::{CreateDumpOutcome, DumpOptions, DumpStatus, DumpTask};
 use crate::render::progress::ProgressReporter;
@@ -273,11 +273,10 @@ fn run_impl(
     };
 
     let resolved = resolve_token(env_token, &cache, &cfg.server).ok_or_else(|| {
-        Diagnostic::AuthRequired(
-            "dsp vre project dump requires a system-administrator token; \
-run `dsp auth login --server <s>` or set DSP_TOKEN"
-                .to_string(),
-        )
+        Diagnostic::AuthRequired(format!(
+            "dsp vre project dump requires a system-administrator token; run `{}` or set DSP_TOKEN",
+            login_command(&cfg.server)
+        ))
     })?;
     let token = resolved.token.clone();
 

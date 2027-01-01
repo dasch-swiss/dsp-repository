@@ -34,6 +34,7 @@ use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use crate::client::DspClient;
 use crate::client::builtins::builtin_field_value_type;
 use crate::client::jwt::extract_exp;
+use crate::config::login_remedy;
 use crate::diagnostic::Diagnostic;
 use crate::model::auth::LoginResponse;
 use crate::model::resource::{DatePoint, DateValue, FieldValues, FileValue, Value, ValueContent};
@@ -711,6 +712,13 @@ fn enc(iri: &str) -> String {
     utf8_percent_encode(iri, NON_ALPHANUMERIC).to_string()
 }
 
+fn admin_token_required(action: &str, server: &str) -> Diagnostic {
+    Diagnostic::AuthRequired(format!(
+        "{action} requires a system-administrator token; with such an account, {}",
+        login_remedy(server)
+    ))
+}
+
 /// Maps an unexpected HTTP status to a `Diagnostic`.
 ///
 /// Reused by `resolve_project`, the ontology reads (`fetch_allentities` and the
@@ -722,16 +730,15 @@ fn enc(iri: &str) -> String {
 /// tailored auth message (e.g. the dump commands' "system-administrator token"
 /// wording) keep their own explicit `401 | 403` arm and never reach this
 /// fallback for those statuses; the `login` method retains fully inline handling.
-fn map_unexpected_status(status: reqwest::StatusCode, url: &str) -> Diagnostic {
+fn map_unexpected_status(status: reqwest::StatusCode, server: &str, url: &str) -> Diagnostic {
     if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
         // dsp-cli/ADR-0007: treat 401 and 403 alike. A read refused here is usually a
         // missing or expired cached token, so point the user at re-authentication
         // rather than emitting a bare runtime error.
-        Diagnostic::AuthRequired(
-            "your token may be missing, expired, or lack permission — run \
-             `dsp auth login` to (re)authenticate"
-                .into(),
-        )
+        Diagnostic::AuthRequired(format!(
+            "your token may be missing, expired, or lack permission — to (re)authenticate, {}",
+            login_remedy(server)
+        ))
     } else if status.is_server_error() {
         Diagnostic::ServerError(format!("server returned {status} for {url}"))
     } else {
@@ -1482,7 +1489,7 @@ impl HttpDspClient {
                 .map_err(|e| Diagnostic::ServerError(format!("data-model response could not be parsed: {e}")))?;
             Ok(resp)
         } else {
-            Err(map_unexpected_status(status, &url))
+            Err(map_unexpected_status(status, server, &url))
         }
     }
 
@@ -1506,7 +1513,7 @@ impl HttpDspClient {
                 .json::<ListGetResponseDto>()
                 .map_err(|e| Diagnostic::ServerError(format!("vocabulary response could not be parsed: {e}")))
         } else {
-            Err(map_unexpected_status(status, &url))
+            Err(map_unexpected_status(status, server, &url))
         }
     }
 }
@@ -2204,7 +2211,7 @@ impl DspClient for HttpDspClient {
             let display_input = truncate_for_display(project);
             Err(Diagnostic::NotFound(format!("project '{display_input}' not found on {server}")))
         } else {
-            Err(map_unexpected_status(status, &url))
+            Err(map_unexpected_status(status, server, &url))
         }
     }
 
@@ -2295,11 +2302,9 @@ project owns the existing dump; cannot safely proceed"
                     )),
                 }
             }
-            401 | 403 => Err(Diagnostic::AuthRequired(
-                "triggering a project dump requires a system-administrator token".into(),
-            )),
+            401 | 403 => Err(admin_token_required("triggering a project dump", server)),
             404 => Err(Diagnostic::NotFound(format!("project not found at {url}"))),
-            _ => Err(map_unexpected_status(status, &url)),
+            _ => Err(map_unexpected_status(status, server, &url)),
         }
     }
 
@@ -2332,10 +2337,8 @@ project owns the existing dump; cannot safely proceed"
                 api.into_dump_task()
             }
             404 => Err(Diagnostic::NotFound(format!("dump '{dump_id}' not found for project at {url}"))),
-            401 | 403 => Err(Diagnostic::AuthRequired(
-                "fetching dump status requires a system-administrator token".into(),
-            )),
-            _ => Err(map_unexpected_status(status, &url)),
+            401 | 403 => Err(admin_token_required("fetching dump status", server)),
+            _ => Err(map_unexpected_status(status, server, &url)),
         }
     }
 
@@ -2369,10 +2372,8 @@ project owns the existing dump; cannot safely proceed"
                     .map(Some)
             }
             404 => Ok(None),
-            401 | 403 => Err(Diagnostic::AuthRequired(
-                "listing dumps requires a system-administrator token".into(),
-            )),
-            _ => Err(map_unexpected_status(status, &url)),
+            401 | 403 => Err(admin_token_required("listing dumps", server)),
+            _ => Err(map_unexpected_status(status, server, &url)),
         }
     }
 
@@ -2423,10 +2424,8 @@ project owns the existing dump; cannot safely proceed"
             }
             409 => Err(Diagnostic::Conflict("dump not ready — still in progress or failed".into())),
             404 => Err(Diagnostic::NotFound(format!("dump '{dump_id}' not found at {url}"))),
-            401 | 403 => Err(Diagnostic::AuthRequired(
-                "downloading a project dump requires a system-administrator token".into(),
-            )),
-            _ => Err(map_unexpected_status(status, &url)),
+            401 | 403 => Err(admin_token_required("downloading a project dump", server)),
+            _ => Err(map_unexpected_status(status, server, &url)),
         }
     }
 
@@ -2457,10 +2456,8 @@ project owns the existing dump; cannot safely proceed"
                 "dump is still in progress and cannot be deleted yet".into(),
             )),
             404 => Err(Diagnostic::NotFound(format!("dump '{dump_id}' not found at {url}"))),
-            401 | 403 => Err(Diagnostic::AuthRequired(
-                "deleting a project dump requires a system-administrator token".into(),
-            )),
-            _ => Err(map_unexpected_status(status, &url)),
+            401 | 403 => Err(admin_token_required("deleting a project dump", server)),
+            _ => Err(map_unexpected_status(status, server, &url)),
         }
     }
 
@@ -2499,7 +2496,7 @@ project owns the existing dump; cannot safely proceed"
                 .collect();
             Ok(projects)
         } else {
-            Err(map_unexpected_status(status, &url))
+            Err(map_unexpected_status(status, server, &url))
         }
     }
 
@@ -2557,7 +2554,7 @@ project owns the existing dump; cannot safely proceed"
                 "project '{display_input}' not found on {server}. Run `dsp vre project list --server {server}` to see available projects."
             )))
         } else {
-            Err(map_unexpected_status(status, &url))
+            Err(map_unexpected_status(status, server, &url))
         }
     }
 
@@ -2775,7 +2772,7 @@ project owns the existing dump; cannot safely proceed"
         let status = response.status();
 
         if !status.is_success() {
-            return Err(map_unexpected_status(status, &url));
+            return Err(map_unexpected_status(status, server, &url));
         }
 
         let dto: ResourceListDto = response
@@ -2833,7 +2830,7 @@ project owns the existing dump; cannot safely proceed"
             )));
         }
         if !status.is_success() {
-            return Err(map_unexpected_status(status, &url));
+            return Err(map_unexpected_status(status, server, &url));
         }
 
         let dto: ResourceListDto = response
@@ -2907,10 +2904,11 @@ project owns the existing dump; cannot safely proceed"
             // NEVER log the token — not in any Diagnostic or tracing call.
             let display_iri = truncate_for_display(resource_iri);
             Err(Diagnostic::AuthRequired(format!(
-                "access denied for resource '{display_iri}' — log in to view this resource"
+                "access denied for resource '{display_iri}' — to log in and view it, {}",
+                login_remedy(server)
             )))
         } else {
-            Err(map_unexpected_status(status, &url))
+            Err(map_unexpected_status(status, server, &url))
         }
     }
 
@@ -2943,7 +2941,7 @@ project owns the existing dump; cannot safely proceed"
                 "token rejected by {server} — it may be expired, revoked, or for a different environment"
             )))
         } else {
-            Err(map_unexpected_status(status, &url))
+            Err(map_unexpected_status(status, server, &url))
         }
     }
 
@@ -2999,7 +2997,7 @@ project owns the existing dump; cannot safely proceed"
 
             Ok(data_models)
         } else {
-            Err(map_unexpected_status(status, &url))
+            Err(map_unexpected_status(status, server, &url))
         }
     }
 
@@ -3361,7 +3359,7 @@ project owns the existing dump; cannot safely proceed"
         } else if status == reqwest::StatusCode::NOT_FOUND {
             Err(Diagnostic::NotFound(format!("project not found at {url}")))
         } else {
-            Err(map_unexpected_status(status, &url))
+            Err(map_unexpected_status(status, server, &url))
         }
     }
 
@@ -3403,7 +3401,7 @@ project owns the existing dump; cannot safely proceed"
                 })
                 .collect())
         } else {
-            Err(map_unexpected_status(status, &url))
+            Err(map_unexpected_status(status, server, &url))
         }
     }
 
@@ -3512,7 +3510,7 @@ project owns the existing dump; cannot safely proceed"
             "sparql_query: received response"
         );
 
-        match classify_sparql_status(status.as_u16(), content_type.as_deref(), &body, &url) {
+        match classify_sparql_status(status.as_u16(), content_type.as_deref(), &body, server, &url) {
             SparqlOutcome::DspApiError(diag) => Err(diag),
             SparqlOutcome::Relay => {
                 if !status.is_success() {
@@ -3576,11 +3574,18 @@ enum SparqlOutcome {
 /// `map_unexpected_status` — reused nowhere else and not reusing it, because
 /// SPARQL passthrough's status vocabulary (`413`/`415`/dsp-api's typed
 /// `500`-`504` exceptions) has no equivalent in the generic table.
-fn classify_sparql_status(status: u16, content_type: Option<&str>, body: &[u8], url: &str) -> SparqlOutcome {
+fn classify_sparql_status(
+    status: u16,
+    content_type: Option<&str>,
+    body: &[u8],
+    server: &str,
+    url: &str,
+) -> SparqlOutcome {
     match status {
-        401 => SparqlOutcome::DspApiError(Diagnostic::AuthRequired(
-            "authentication is required — run `dsp auth login`".into(),
-        )),
+        401 => SparqlOutcome::DspApiError(Diagnostic::AuthRequired(format!(
+            "authentication is required — {}",
+            login_remedy(server)
+        ))),
         403 => SparqlOutcome::DspApiError(Diagnostic::AuthRequired(
             "your token is valid but is not a system administrator; \
              re-running `dsp auth login` will not help — the SPARQL \
@@ -3687,10 +3692,10 @@ mod tests {
         // (permission) must surface as AuthRequired (exit 3) with a
         // re-authenticate hint — not a bare "unexpected status" runtime error.
         for status in [reqwest::StatusCode::UNAUTHORIZED, reqwest::StatusCode::FORBIDDEN] {
-            let diag = map_unexpected_status(status, "https://example.org/x");
+            let diag = map_unexpected_status(status, "https://api.dev.dasch.swiss", "https://example.org/x");
             match diag {
                 Diagnostic::AuthRequired(msg) => assert!(
-                    msg.contains("dsp auth login"),
+                    msg.contains("`dsp auth login -i -s dev`"),
                     "auth message should hint at re-authentication: {msg}"
                 ),
                 other => panic!("expected AuthRequired for {status}, got {other:?}"),
@@ -3699,15 +3704,26 @@ mod tests {
     }
 
     #[test]
+    fn admin_token_and_sparql_refusals_name_the_complete_login_command() {
+        let server = "https://api.dev.dasch.swiss";
+        let SparqlOutcome::DspApiError(sparql) = classify_sparql_status(401, None, b"", server, "u") else {
+            panic!("401 must be dsp-api's own failure");
+        };
+        for diag in [admin_token_required("listing dumps", server), sparql] {
+            assert!(diag.to_string().contains("`dsp auth login -i -s dev`"), "{diag}");
+        }
+    }
+
+    #[test]
     fn map_unexpected_status_404_and_5xx_stay_server_error() {
         // 404 and 5xx are not auth failures — they remain ServerError (exit 1),
         // preserving the existing contract (cf. the set_token 404 integration test).
         assert!(matches!(
-            map_unexpected_status(reqwest::StatusCode::NOT_FOUND, "u"),
+            map_unexpected_status(reqwest::StatusCode::NOT_FOUND, "s", "u"),
             Diagnostic::ServerError(_)
         ));
         assert!(matches!(
-            map_unexpected_status(reqwest::StatusCode::INTERNAL_SERVER_ERROR, "u"),
+            map_unexpected_status(reqwest::StatusCode::INTERNAL_SERVER_ERROR, "s", "u"),
             Diagnostic::ServerError(_)
         ));
     }

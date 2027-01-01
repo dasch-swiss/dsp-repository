@@ -22,7 +22,7 @@ use std::path::Path;
 
 use crate::cli::SparqlQueryArgs;
 use crate::client::DspClient;
-use crate::config::{AuthCache, Config, resolve_token};
+use crate::config::{AuthCache, Config, login_command, resolve_token};
 use crate::diagnostic::Diagnostic;
 
 /// D4's `--accept` resolution: an alias table, `/`-passthrough for a raw
@@ -235,11 +235,10 @@ fn query(
     };
 
     let resolved = resolve_token(env_token, &cache, &cfg.server).ok_or_else(|| {
-        Diagnostic::AuthRequired(
-            "dsp vre sparql query requires a system-administrator token; run `dsp auth login` \
-             or set DSP_TOKEN"
-                .into(),
-        )
+        Diagnostic::AuthRequired(format!(
+            "dsp vre sparql query requires a system-administrator token; run `{}` or set DSP_TOKEN",
+            login_command(&cfg.server)
+        ))
     })?;
 
     // ── 2. Resolve query text and --accept — pure, no IO, no client call ───

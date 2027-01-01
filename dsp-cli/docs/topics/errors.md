@@ -26,9 +26,9 @@ clap's own arg-parse behaviour.
 
 ## Recovering, by situation
 
-- **exit 3 (auth required):** run `dsp auth login -s <server>` (or supply a token —
-  see `dsp docs connecting`), then retry. This is the one case where an agent should
-  attempt to authenticate before reporting failure.
+- **exit 3 (auth required):** someone has to log in. An agent gives the person
+  `dsp auth login -i -s <server>` to run in their own terminal, or uses a token or
+  non-interactive credentials (see `dsp docs connecting`), then retries.
 - **exit 1, "not found":** the identifier doesn't exist on that server. Re-run the
   matching `list` command to get valid identifiers (see `dsp docs workflows`).
 - **exit 1, "conflict":** a server-side resource is busy or already exists — most

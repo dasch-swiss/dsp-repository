@@ -54,7 +54,7 @@ Private projects and instance data (resources) need authentication. Log in once 
 is cached, so later commands reuse it automatically:
 
 ```bash
-dsp auth login --server stage --user you@example.org   # prompts for your password
+dsp auth login -i   # asks for server, user and password
 
 # instance reads now run as your authenticated user (private resources included):
 dsp vre resource list -p 0801 --resource-type letter --server stage

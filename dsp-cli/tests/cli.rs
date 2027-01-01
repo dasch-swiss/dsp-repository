@@ -1145,3 +1145,86 @@ fn corrupt_cache_does_not_leak_token_bytes_at_default_verbosity() {
         "expected a body-free warning that the auth cache could not be read; got: {stderr}"
     );
 }
+
+fn stderr_with_stdin_left_open(args: &[&str], exit_code: i32) -> String {
+    let home = TempDir::new().unwrap();
+    let config = home.path().join(".config/dsp-cli");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(
+        config.join("auth.toml"),
+        "[\"https://api.stage.dasch.swiss\"]\ntoken = \"t\"\nuser = \"remembered@x.test\"\n",
+    )
+    .unwrap();
+    let mut child = std::process::Command::new(std::path::absolute(env!("CARGO_BIN_EXE_dsp")).unwrap())
+        .args(args)
+        .current_dir(home.path())
+        .env("HOME", home.path())
+        .env("DSP_NO_UPDATE_CHECK", "1")
+        .env_remove("DSP_SERVER")
+        .env_remove("DSP_USER")
+        .env_remove("DSP_PASSWORD")
+        .env_remove("DSP_TOKEN")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let open_stdin = child.stdin.take();
+    let started = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if started.elapsed() > std::time::Duration::from_secs(20) {
+            child.kill().unwrap();
+            panic!("`dsp {}` waits for input", args.join(" "));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    drop(open_stdin);
+    let stderr = std::io::read_to_string(child.stderr.take().unwrap()).unwrap();
+    assert_eq!(status.code(), Some(exit_code), "{args:?}: {stderr}");
+    stderr
+}
+
+#[test]
+fn login_without_server_fails_at_once_and_names_the_interactive_command() {
+    let stderr = stderr_with_stdin_left_open(&["auth", "login"], 2);
+    assert!(stderr.contains("`dsp auth login -i`"), "{stderr}");
+}
+
+#[test]
+fn login_without_user_fails_at_once_and_names_the_interactive_command() {
+    let stderr = stderr_with_stdin_left_open(&["auth", "login", "-s", "dev"], 2);
+    assert!(stderr.contains("`dsp auth login -i -s dev`"), "{stderr}");
+}
+
+#[test]
+fn login_never_waits_for_the_password_of_a_user_nobody_gave() {
+    let stderr = stderr_with_stdin_left_open(&["auth", "login", "-s", "stage"], 2);
+    assert!(stderr.contains("`dsp auth login -i -s stage`"), "{stderr}");
+}
+
+#[test]
+fn interactive_login_without_a_terminal_fails_at_once() {
+    for args in [
+        vec!["auth", "login", "-i"],
+        vec!["auth", "login", "-i", "-s", "dev"],
+        vec!["auth", "login", "-i", "-s", "dev", "-u", "me"],
+    ] {
+        let stderr = stderr_with_stdin_left_open(&args, 2);
+        assert!(stderr.contains("needs a terminal"), "{args:?}: {stderr}");
+    }
+}
+
+#[test]
+fn commands_that_need_a_login_name_the_complete_command() {
+    for args in [
+        vec!["auth", "token", "-s", "dev"],
+        vec!["vre", "project", "dump", "-s", "dev", "-p", "0001"],
+        vec!["vre", "sparql", "query", "-s", "dev", "--query", "ASK {}"],
+    ] {
+        let stderr = stderr_with_stdin_left_open(&args, 3);
+        assert!(stderr.contains("`dsp auth login -i -s dev`"), "{args:?}: {stderr}");
+    }
+}

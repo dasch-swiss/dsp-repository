@@ -4,36 +4,49 @@
 //! inject a static password without touching the real TTY. See Step 5 of the
 //! implementation plan.
 
+use std::io::{BufRead, IsTerminal, Write};
 use std::path::Path;
 
 use jiff::Timestamp;
 
+use crate::actions::auth::prompt::{ask_server, ask_user};
 use crate::actions::auth_state::read_auth_state;
 use crate::cli::LoginArgs;
 use crate::client::DspClient;
 use crate::config::auth_cache::ServerEntry;
-use crate::config::{AuthCache, Config, ResolvedToken, TokenOrigin};
+use crate::config::{AuthCache, Config, ResolvedToken, TokenOrigin, login_command};
 use crate::diagnostic::Diagnostic;
 use crate::render::auth::AuthLoginOutcome;
 use crate::render::{MetaContext, Renderer};
+use crate::util::text::sanitise_and_cap;
 
 // PasswordSource is a deliberate trait-injected seam for tests; keep it.
 trait PasswordSource {
     fn read(&self, prompt: &str) -> Result<String, Diagnostic>;
+    fn is_terminal(&self) -> bool;
+    fn ask_user(&self, remembered: Option<&str>) -> Result<String, Diagnostic>;
 }
 
 struct TtyPasswordSource;
 
 impl PasswordSource for TtyPasswordSource {
+    fn is_terminal(&self) -> bool {
+        std::io::stdin().is_terminal()
+    }
+
+    fn ask_user(&self, remembered: Option<&str>) -> Result<String, Diagnostic> {
+        ask_user(remembered, &mut std::io::stdin().lock(), &mut std::io::stderr())
+    }
+
     fn read(&self, prompt: &str) -> Result<String, Diagnostic> {
-        use std::io::IsTerminal;
-        if std::io::stdin().is_terminal() {
+        if self.is_terminal() {
             // rpassword opens /dev/tty itself. If that fails (sandboxed/container
             // env without /dev/tty), surface a user-actionable message rather
             // than Diagnostic::Internal.
             rpassword::prompt_password(prompt).map_err(|_| {
                 Diagnostic::Usage(
-                    "could not open terminal for password prompt; pipe the password via stdin instead".into(),
+                    "could not open terminal for password prompt; pass --user and pipe the password via stdin instead"
+                        .into(),
                 )
             })
         } else {
@@ -65,10 +78,89 @@ impl PasswordSource for TtyPasswordSource {
 /// **never a production password**. For non-interactive use against real
 /// environments, prefer a scoped, expiring token (`DSP_TOKEN`) over a
 /// durable master credential. See dsp-cli/ADR-0007.
-fn resolve_password(env_password: Option<String>, source: &dyn PasswordSource) -> Result<String, Diagnostic> {
-    match env_password {
-        Some(p) if !p.is_empty() => Ok(p),
-        _ => source.read("Password: "),
+fn resolve_password(
+    env_password: Option<String>,
+    source: &dyn PasswordSource,
+    user: &str,
+    server: &str,
+) -> Result<String, Diagnostic> {
+    let password = match env_password {
+        Some(p) if !p.is_empty() => p,
+        _ => source.read(&format!("Password for {} on {server}: ", sanitise_and_cap(user)))?,
+    };
+    if password.is_empty() {
+        return Err(Diagnostic::Usage(format!(
+            "no password given. Run `{}` in a terminal, or pass --user and pipe the password via stdin",
+            login_command(server)
+        )));
+    }
+    Ok(password)
+}
+
+pub fn ensure_server(args: &mut LoginArgs) -> Result<(), Diagnostic> {
+    let in_terminal = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+    ensure_server_with(args, in_terminal, &mut std::io::stdin().lock(), &mut std::io::stderr())
+}
+
+fn ensure_server_with(
+    args: &mut LoginArgs,
+    in_terminal: bool,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+) -> Result<(), Diagnostic> {
+    let server = args.server.as_deref().filter(|s| !s.trim().is_empty());
+    if args.interactive && !in_terminal {
+        let command = server.map_or("dsp auth login -i".to_string(), |s| login_command(&sanitise_and_cap(s)));
+        return Err(Diagnostic::Usage(format!(
+            "--interactive needs a terminal. Run `{command}` in one"
+        )));
+    }
+    if server.is_some() {
+        return Ok(());
+    }
+    if !args.interactive {
+        return Err(Diagnostic::Usage(
+            "no server specified. Run `dsp auth login -i` in a terminal to be asked for it, \
+or provide one via --server <prod|dev|…|URL>, DSP_SERVER or a .env file"
+                .into(),
+        ));
+    }
+    args.server = Some(ask_server(input, out)?);
+    Ok(())
+}
+
+fn resolve_user(
+    args: &LoginArgs,
+    cfg: &Config,
+    password_may_wait_on_pipe: bool,
+    source: &dyn PasswordSource,
+    cache_path: Option<&Path>,
+) -> Result<String, Diagnostic> {
+    if let Some(user) = args.user.as_ref().filter(|u| !u.trim().is_empty()) {
+        return Ok(user.clone());
+    }
+    let cache = load_cache(cache_path)?;
+    let remembered = cache.user(&cfg.server);
+    if args.interactive {
+        return source.ask_user(remembered);
+    }
+    remembered
+        .filter(|_| !password_may_wait_on_pipe)
+        .map(str::to_string)
+        .ok_or_else(|| {
+            Diagnostic::Usage(format!(
+                "no user specified for {}. Run `{}` in a terminal to be asked for it, \
+or provide one via --user <email|username|IRI> or DSP_USER",
+                cfg.server,
+                login_command(&cfg.server)
+            ))
+        })
+}
+
+fn load_cache(path: Option<&Path>) -> Result<AuthCache, Diagnostic> {
+    match path {
+        Some(p) => AuthCache::load_from(p),
+        None => AuthCache::load(),
     }
 }
 
@@ -100,14 +192,12 @@ fn run_impl(
     env_password: Option<String>,
     cache_path: Option<&Path>,
 ) -> Result<(), Diagnostic> {
-    let user = args
-        .user
-        .as_deref()
-        .ok_or_else(|| Diagnostic::Usage("--user (email, username, or IRI) is required for login".to_string()))?;
+    let has_env_password = env_password.as_deref().is_some_and(|p| !p.is_empty());
+    let password_may_wait_on_pipe = !has_env_password && !password_source.is_terminal();
+    let user = resolve_user(args, cfg, password_may_wait_on_pipe, password_source, cache_path)?;
+    let password = resolve_password(env_password, password_source, &user, &cfg.server)?;
 
-    let password = resolve_password(env_password, password_source)?;
-
-    let response = client.login(&cfg.server, user, &password)?;
+    let response = client.login(&cfg.server, &user, &password)?;
 
     let entry = ServerEntry {
         token: response.token.clone(),
@@ -116,10 +206,7 @@ fn run_impl(
         expires_at: response.expires_at,
     };
 
-    let mut cache = match cache_path {
-        Some(p) => AuthCache::load_from(p)?,
-        None => AuthCache::load()?,
-    };
+    let mut cache = load_cache(cache_path)?;
     cache.set_entry(&cfg.server, entry);
     match cache_path {
         Some(p) => cache.save_to(p)?,
@@ -154,9 +241,10 @@ mod tests {
     use jiff::Timestamp;
     use tempfile::TempDir;
 
-    use super::{PasswordSource, resolve_password, run_impl};
+    use super::{PasswordSource, ensure_server_with, resolve_password, run_impl};
     use crate::cli::{FormatArgs, LoginArgs};
     use crate::client::DspClient;
+    use crate::config::auth_cache::ServerEntry;
     use crate::config::{AuthCache, Config};
     use crate::diagnostic::Diagnostic;
     use crate::model::LoginResponse;
@@ -167,22 +255,25 @@ mod tests {
 
     struct MockDspClient {
         result: Result<LoginResponse, Diagnostic>,
+        user_sent: std::cell::RefCell<Option<String>>,
     }
 
     impl MockDspClient {
         fn ok(token: &str, user: &str, expires_at: Option<Timestamp>) -> Self {
             Self {
                 result: Ok(LoginResponse { token: token.to_string(), user: user.to_string(), expires_at }),
+                user_sent: Default::default(),
             }
         }
 
         fn err(diag: Diagnostic) -> Self {
-            Self { result: Err(diag) }
+            Self { result: Err(diag), user_sent: Default::default() }
         }
     }
 
     impl DspClient for MockDspClient {
-        fn login(&self, _server: &str, _user: &str, _password: &str) -> Result<LoginResponse, Diagnostic> {
+        fn login(&self, _server: &str, user: &str, _password: &str) -> Result<LoginResponse, Diagnostic> {
+            *self.user_sent.borrow_mut() = Some(user.to_string());
             self.result.clone()
         }
 
@@ -372,8 +463,32 @@ mod tests {
     struct StaticPasswordSource(String);
 
     impl PasswordSource for StaticPasswordSource {
+        fn is_terminal(&self) -> bool {
+            true
+        }
+
+        fn ask_user(&self, remembered: Option<&str>) -> Result<String, Diagnostic> {
+            Ok(format!("asked, offering {remembered:?}"))
+        }
+
         fn read(&self, _prompt: &str) -> Result<String, Diagnostic> {
             Ok(self.0.clone())
+        }
+    }
+
+    struct PipedPasswordSource;
+
+    impl PasswordSource for PipedPasswordSource {
+        fn is_terminal(&self) -> bool {
+            false
+        }
+
+        fn ask_user(&self, _remembered: Option<&str>) -> Result<String, Diagnostic> {
+            unreachable!("nobody can answer on a pipe")
+        }
+
+        fn read(&self, _prompt: &str) -> Result<String, Diagnostic> {
+            Ok("piped".into())
         }
     }
 
@@ -528,6 +643,7 @@ mod tests {
         let args = LoginArgs {
             server: Some(server.to_string()),
             user: Some("u@x.test".to_string()),
+            interactive: false,
             format: FormatArgs {
                 format: Format::Prose,
                 json: false,
@@ -651,21 +767,180 @@ mod tests {
     #[test]
     fn resolve_password_prefers_nonempty_env_value() {
         let src = StaticPasswordSource("from-prompt".to_string());
-        let pw = resolve_password(Some("from-env".to_string()), &src).unwrap();
+        let pw = resolve_password(Some("from-env".to_string()), &src, "me", "https://api.test.dasch.swiss").unwrap();
         assert_eq!(pw, "from-env", "non-empty DSP_PASSWORD must win over the prompt");
     }
 
     #[test]
     fn resolve_password_ignores_empty_env_value() {
         let src = StaticPasswordSource("from-prompt".to_string());
-        let pw = resolve_password(Some(String::new()), &src).unwrap();
+        let pw = resolve_password(Some(String::new()), &src, "me", "https://api.test.dasch.swiss").unwrap();
         assert_eq!(pw, "from-prompt", "an empty DSP_PASSWORD must fall through to the prompt");
     }
 
     #[test]
     fn resolve_password_falls_through_when_env_absent() {
         let src = StaticPasswordSource("from-prompt".to_string());
-        let pw = resolve_password(None, &src).unwrap();
+        let pw = resolve_password(None, &src, "me", "https://api.test.dasch.swiss").unwrap();
         assert_eq!(pw, "from-prompt");
+    }
+
+    fn login_after_earlier_login(
+        given_user: Option<&str>,
+        earlier_server: &str,
+        pw: &dyn PasswordSource,
+        env_password: Option<&str>,
+    ) -> (Result<(), Diagnostic>, Option<String>) {
+        let dir = TempDir::new().unwrap();
+        let cache_path = dir.path().join("auth.toml");
+        let mut cache = AuthCache::default();
+        cache.set_entry(
+            earlier_server,
+            ServerEntry {
+                token: "old".into(),
+                user: Some("remembered@x.test".into()),
+                acquired_at: None,
+                expires_at: Some("2020-01-01T00:00:00Z".parse().unwrap()),
+            },
+        );
+        cache.save_to(&cache_path).unwrap();
+        let (mut args, cfg) = make_args("https://api.dev.dasch.swiss");
+        args.user = given_user.map(str::to_string);
+        let client = MockDspClient::ok("tok", "u", None);
+
+        let result = run_impl(
+            &args,
+            &cfg,
+            &client,
+            &mut RecordingRenderer::new(),
+            pw,
+            env_password.map(str::to_string),
+            Some(&cache_path),
+        );
+        (result, client.user_sent.into_inner())
+    }
+
+    #[test]
+    fn user_of_an_expired_login_is_reused() {
+        let (result, user) =
+            login_after_earlier_login(None, "https://api.dev.dasch.swiss", &StaticPasswordSource("pw".into()), None);
+        result.unwrap();
+        assert_eq!(user.as_deref(), Some("remembered@x.test"));
+    }
+
+    #[test]
+    fn given_user_wins_over_the_remembered_one() {
+        let (result, user) = login_after_earlier_login(
+            Some("given@x.test"),
+            "https://api.dev.dasch.swiss",
+            &StaticPasswordSource("pw".into()),
+            None,
+        );
+        result.unwrap();
+        assert_eq!(user.as_deref(), Some("given@x.test"));
+    }
+
+    #[test]
+    fn user_of_another_server_is_never_reused() {
+        let (result, user) =
+            login_after_earlier_login(None, "https://api.dasch.swiss", &StaticPasswordSource("pw".into()), None);
+        assert!(matches!(result, Err(Diagnostic::Usage(_))), "{result:?}");
+        assert_eq!(user, None);
+    }
+
+    #[test]
+    fn empty_password_is_refused_before_any_request() {
+        let (result, user) = login_after_earlier_login(
+            Some("given@x.test"),
+            "https://api.dev.dasch.swiss",
+            &StaticPasswordSource("".into()),
+            None,
+        );
+        let err = result.unwrap_err();
+        assert!(matches!(err, Diagnostic::Usage(_)), "{err:?}");
+        assert!(err.to_string().contains("`dsp auth login -i -s dev`"), "{err}");
+        assert_eq!(user, None);
+    }
+
+    #[test]
+    fn blank_user_counts_as_missing() {
+        let pw = StaticPasswordSource("pw".into());
+        let (result, user) = login_after_earlier_login(Some(""), "https://api.dev.dasch.swiss", &pw, None);
+        result.unwrap();
+        assert_eq!(user.as_deref(), Some("remembered@x.test"));
+    }
+
+    #[test]
+    fn remembered_user_is_not_used_when_login_could_wait_on_a_pipe() {
+        let (result, user) = login_after_earlier_login(None, "https://api.dev.dasch.swiss", &PipedPasswordSource, None);
+        assert!(matches!(result, Err(Diagnostic::Usage(_))), "{result:?}");
+        assert_eq!(user, None);
+    }
+
+    #[test]
+    fn remembered_user_is_used_without_a_terminal_when_the_password_is_in_the_environment() {
+        let (result, user) =
+            login_after_earlier_login(None, "https://api.dev.dasch.swiss", &PipedPasswordSource, Some("pw"));
+        result.unwrap();
+        assert_eq!(user.as_deref(), Some("remembered@x.test"));
+    }
+
+    #[test]
+    fn password_may_be_piped_for_a_given_user() {
+        let (result, user) =
+            login_after_earlier_login(Some("given@x.test"), "https://api.dev.dasch.swiss", &PipedPasswordSource, None);
+        result.unwrap();
+        assert_eq!(user.as_deref(), Some("given@x.test"));
+    }
+
+    fn server_after(server: Option<&str>, interactive: bool, in_terminal: bool) -> Result<Option<String>, Diagnostic> {
+        let (mut args, _) = make_args("");
+        args.server = server.map(str::to_string);
+        args.interactive = interactive;
+        ensure_server_with(&mut args, in_terminal, &mut "dev\n".as_bytes(), &mut Vec::new())?;
+        Ok(args.server)
+    }
+
+    #[test]
+    fn server_is_asked_for_only_with_interactive() {
+        for missing in [None, Some("")] {
+            assert_eq!(server_after(missing, true, true).unwrap().as_deref(), Some("dev"));
+            for in_terminal in [true, false] {
+                let err = server_after(missing, false, in_terminal).unwrap_err();
+                assert!(err.to_string().contains("`dsp auth login -i`"), "{err}");
+            }
+        }
+        assert_eq!(server_after(Some("stage"), true, true).unwrap().as_deref(), Some("stage"));
+    }
+
+    #[test]
+    fn interactive_without_a_terminal_names_the_command_to_run_in_one() {
+        let err = server_after(Some("stage"), true, false).unwrap_err();
+        assert!(matches!(err, Diagnostic::Usage(_)), "{err:?}");
+        assert!(err.to_string().contains("`dsp auth login -i -s stage`"), "{err}");
+    }
+
+    #[test]
+    fn interactive_asks_for_the_user_and_offers_the_remembered_one() {
+        let dir = TempDir::new().unwrap();
+        let cache_path = dir.path().join("auth.toml");
+        let (mut args, cfg) = make_args("https://api.dev.dasch.swiss");
+        args.interactive = true;
+        args.user = None;
+        let client = MockDspClient::ok("tok", "me", None);
+        let pw = StaticPasswordSource("pw".into());
+        for offered in ["None", "Some(\"me\")"] {
+            run_impl(
+                &args,
+                &cfg,
+                &client,
+                &mut RecordingRenderer::new(),
+                &pw,
+                None,
+                Some(&cache_path),
+            )
+            .unwrap();
+            assert_eq!(client.user_sent.take(), Some(format!("asked, offering {offered}")));
+        }
     }
 }

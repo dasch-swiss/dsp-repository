@@ -84,7 +84,9 @@ points and attribute values come from the realisation declaration (below),
 not from rules.
 
 Further rule properties: `trim` (`before`, `after`, `both`) removes the
-whitespace boundary next to the element — `before` the trailing whitespace
+whitespace boundary next to the element, as the default profile does at an `lb`,
+`pb` or `cb` that has `break="no"` (TEI att.breaking) or lies inside a `w` —
+`before` the trailing whitespace
 of the text right before it, `after` the leading whitespace of the node
 right after it. `after` reaches only that next node: if it is an element,
 or the segment ends first, nothing is removed; `inner_whitespace = formatting`
@@ -204,9 +206,11 @@ the set's id. A string is one row whatever its windows.
 An element in scope that lies in no unit, with units inside it — a `<p>`
 whose `<seg>`s are cells, a `<div>` holding chunks — keeps its rule for
 them: an omitted element is skipped, a segment element anchors the
-segments inside it, and its `inner_whitespace` and qualifier apply. A
-variant point belongs to the unit of its placement, so an element of a pair or
-optional place that lies in no unit is not indexed.
+segments inside it, and its `inner_whitespace` and qualifier apply; the units
+inside an optional element that diplomatic search does not find, a `<supplied>`
+around lines, are read by the normalized sequence only. A variant point belongs
+to the unit of its placement, so a pair place's element, or an optional element
+that is a variant point, is not indexed where it lies in no unit.
 
 A **unit boundary** is a node whose unit differs from the open segment's.
 It ends the segment at the next token boundary, so a token across it stays
@@ -229,9 +233,14 @@ A node is indexed when its innermost ancestor-or-self `front`, `body` or
 
 A segment with variant points has several **readings**: a choice of one
 reading per reachable point. A point is a set of forms that enter the same
-sequence (an `app`'s `lem` and `rdg`, both found) or an optional element;
-forms that enter different sequences (`sic` and `corr`) are no readings of
-each other, and one string holds both. Each reading is one search string, labelled with
+sequence (an `app`'s `lem` and `rdg`, both found) or an optional element
+whose level diplomatic search finds (`del`), present or absent. Forms that
+enter different sequences (`sic` and `corr`) are no readings of each other, and
+one string holds both. Nor is the content of an optional element diplomatic
+search does not find (`supplied`) a reading: the normalized sequence holds it
+in every string, unless it lies in a form that only the source sequence reads,
+and the source sequence never does, so a segment supplied whole is a string
+only normalized search finds. Each reading is one search string, labelled with
 the reading element, its role (`reading`, `present`, `absent`) and its
 `@wit`. At most `READINGS_CAP` (16) strings are produced per segment, in this
 order: uniform (every point takes reading k), coverage (each reading not yet
@@ -1146,7 +1155,8 @@ tokens, the source characters between them in the matched reading:
   text before it in the source before the separator and the text after it
   after (`foo<lb/>"<hi>bar</hi>` gives `foo / "bar`); one space for each
   gap between them that is a word boundary in the string's content
-  ([`whitespace.md`](whitespace.md)); and one space after the punctuation
+  ([`whitespace.md`](whitespace.md)), so none for a gap directly inside
+  `formatting` content or before a form of the other token sequence; and one space after the punctuation
   when no whitespace separates the tokens.
 
 A node between the two tokens belongs to the string's own content unless
@@ -1156,10 +1166,13 @@ directly, a form the string does not take, a form of the other token
 sequence (`sic` for a normalized match, `corr` for a source match) or an
 optional element the string leaves absent. The string's reading labels
 decide: a form lying between the tokens with its variant point is taken when
-it is the only form of that point the labels name; an optional element is
-present when the labels name every optional element of its name present. So
-`alpha<supplied>,</supplied> omega` shows `alpha, omega` in the string
-where `supplied` is present and `alpha omega` where it is absent, and a
+it is the only form of that point the labels name; an optional element
+diplomatic search finds is present when the labels name every optional element
+of its name present, and one it does not find is present in the normalized
+sequence. So `alpha<del>,</del> omega` shows `alpha, omega` in the string where
+`del` is present and `alpha omega` where it is absent,
+`alpha<supplied>,</supplied> omega` shows `alpha, omega` for a normalized match
+and `alpha omega` for a source match, and a
 comma inside the taken reading of a `choice` or `app` is shown. Where the
 labels cannot tell, the text is left out.
 

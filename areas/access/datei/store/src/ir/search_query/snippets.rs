@@ -1314,6 +1314,7 @@ impl<'a> Tree<'a> {
             .iter()
             .filter(|(&x, e)| {
                 e.ws_trailing
+                    && !e.role.formatting()
                     && (after..before).contains(&e.subtree_end)
                     && self.is_content_above(x)
                     && self.in_content(x, after, before)
@@ -1330,7 +1331,7 @@ impl<'a> Tree<'a> {
             match node {
                 Between::Text { parent, text, gap: boundary } => {
                     if self.is_content_above(*parent) && self.in_content(*parent, after, before) {
-                        if *boundary {
+                        if *boundary && !self.elements[parent].role.formatting() {
                             gap.push(' ');
                         }
                         gap.push_str(text);
@@ -1339,6 +1340,7 @@ impl<'a> Tree<'a> {
                 Between::Element(id) => {
                     let parent = self.elements[id].parent.expect("a node between has a parent");
                     if self.elements[id].ws_before
+                        && self.parts_words(*id, parent)
                         && self.is_content_above(parent)
                         && self.in_content(parent, after, before)
                     {
@@ -1353,7 +1355,7 @@ impl<'a> Tree<'a> {
         }
         gap.extend(ends.map(|_| ' '));
         let (parent, _, boundary) = &self.texts[&b.node];
-        if *boundary && self.is_content_above(*parent) {
+        if *boundary && self.is_content_above(*parent) && !self.elements[parent].role.formatting() {
             gap.push(' ');
         }
         if self.is_content(b.node) {
@@ -1366,6 +1368,14 @@ impl<'a> Tree<'a> {
             gap.push(' ');
         }
         gap
+    }
+
+    fn parts_words(&self, id: i64, parent: i64) -> bool {
+        let read = match self.elements[&id].role {
+            NodeRole::Child { form } => form.is_some_and(|f| f.target.reads(self.sequence)),
+            NodeRole::Ruled { .. } => true,
+        };
+        read && !self.elements[&parent].role.formatting()
     }
 
     /// Element `id`, between the text nodes at `after` and `before`, is a
@@ -1405,7 +1415,11 @@ impl<'a> Tree<'a> {
                 NodeRole::Ruled { kind: RuleKind::Omit, .. } => false,
                 NodeRole::Ruled { host: Host::Pair { .. }, .. } => x != id,
                 NodeRole::Ruled { host: Host::Optional { found }, .. } => {
-                    (found || self.sequence == Sequence::Normalized) && self.present(&e.name)
+                    if found {
+                        self.present(&e.name)
+                    } else {
+                        self.sequence == Sequence::Normalized
+                    }
                 }
                 NodeRole::Ruled { .. } => true,
             };

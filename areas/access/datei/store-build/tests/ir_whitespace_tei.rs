@@ -670,6 +670,65 @@ fn an_override_decides_a_gap_between_children_of_element_only_content() {
 }
 
 #[test]
+fn a_page_or_column_break_inside_a_word_has_no_space_by_default() {
+    for name in ["pb", "cb"] {
+        for body in [
+            format!("<p>Rat\n<{name} break=\"no\"/>\nhaus</p>"),
+            format!("<p>Rat\n<{name} break=\"no\"/>haus</p>"),
+            format!("<p>Rat<{name} break=\"no\"/>\nhaus</p>"),
+        ] {
+            assert_eq!(
+                load(&body),
+                vec![
+                    el("p", Gap::None),
+                    text("Rat", Gap::None),
+                    el(name, Gap::None),
+                    text("haus", Gap::None),
+                ],
+                "{body}"
+            );
+        }
+        assert_eq!(
+            load(&format!("<p><hi>Rat</hi>\n<{name} break=\"no\"/>\n<hi>haus</hi></p>")),
+            vec![
+                el("p", Gap::None),
+                el("hi", Gap::None),
+                text("Rat", Gap::None),
+                el(name, Gap::None),
+                el("hi", Gap::None),
+                text("haus", Gap::None),
+            ]
+        );
+    }
+}
+
+#[test]
+fn a_break_that_parts_words_and_a_line_break_keep_their_spaces() {
+    for milestone in ["<pb/>", "<pb break=\"yes\"/>", "<cb/>", "<lb break=\"no\"/>"] {
+        let rows = load(&format!("<p>Rat\n{milestone}\nhaus</p>"));
+        assert_eq!(rows[1], text("Rat ", Gap::None), "{milestone}");
+        assert_eq!(rows[3], text(" haus", Gap::None), "{milestone}");
+    }
+}
+
+#[test]
+fn a_page_break_between_children_of_element_only_content_keeps_the_boundaries() {
+    let rows = load("<lg>\n<l>a</l>\n<pb break=\"no\"/>\n<l>b</l>\n</lg>");
+    assert_eq!(rows[3], el("pb", Gap::Boundary));
+    assert_eq!(rows[4], el("l", Gap::Boundary));
+}
+
+#[test]
+fn an_override_of_any_specificity_decides_over_the_default_for_a_break_inside_a_word() {
+    let rows = load_overridden(
+        vec![decide("tei-pb", Position::Around, true, None)],
+        "<p>Rat<pb break=\"no\"/>haus</p>",
+    );
+    assert_eq!(rows[1], text("Rat ", Gap::None));
+    assert_eq!(rows[3], text(" haus", Gap::None));
+}
+
+#[test]
 fn no_space_around_a_line_break_inside_a_word() {
     let rows = load_overridden(
         vec![decide(r#"tei-pb[data-break="no"]"#, Position::Around, false, None)],

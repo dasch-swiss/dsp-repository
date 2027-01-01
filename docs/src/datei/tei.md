@@ -64,13 +64,16 @@ spaces, tabs and line breaks to one space. TEI keeps the run itself.
 
 ## Word and punctuation attributes
 
-Under the default configuration, load spacing reads none of these
-attributes. DaTEI spaces by the whitespace model alone, so what an attribute
-states about attachment does not change a gap:
+Under the default configuration, load spacing reads one of these attributes,
+`break="no"` on `pb` and `cb`. Otherwise DaTEI spaces by the whitespace model
+alone, so what an attribute states about attachment does not change a gap:
 
 - `break="no"` on a member of `att.breaking`, such as `lb`, `pb`, `cb`
   (<https://tei-c.org/release/doc/tei-p5-doc/en/html/ref-att.breaking.html>):
-  TEI states that the element continues a word.
+  TEI states that the element does not end a word, "irrespective of the presence
+  of any adjacent whitespace". Load therefore leaves no space around a `pb` or
+  `cb` with it in mixed content. An `lb` prints a line break, and keeps its
+  spaces.
 - `pre` on `pc` (<https://tei-c.org/release/doc/tei-p5-doc/en/html/ref-pc.html>):
   TEI states that it "indicates whether this punctuation mark precedes or
   follows the unit it delimits", for example an opening quotation mark.
@@ -79,9 +82,11 @@ states about attachment does not change a gap:
   <https://tei-c.org/release/doc/tei-p5-doc/en/html/ref-pc.html>): TEI states
   how a token attaches to its neighbours.
 
-Whitespace next to such an element is a space or none as encoded. A spacing
-override can select the attributes (`[[project.whitespace_config.override]]`,
-for example `selector = "tei-pb[data-break=\"no\"]"`; see
-[`whitespace.md`](whitespace.md), "The configuration"). The default search
-profile joins the tokens at an `lb`, `pb` or `cb` with `break="no"`
+Whitespace next to any other such element is a space or none as encoded. A
+spacing override can select the attributes
+(`[[project.whitespace_config.override]]`, for example
+`selector = "tei-lb[data-break=\"no\"]"`), and decides over the default for `pb`
+and `cb` too; see [`whitespace.md`](whitespace.md), "The configuration". The
+default search profile joins the tokens at an `lb`, `pb` or `cb` with
+`break="no"` or inside a `w`, whatever whitespace is beside it
 ([`search-index.md`](search-index.md)).

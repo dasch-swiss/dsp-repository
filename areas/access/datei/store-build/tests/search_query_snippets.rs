@@ -52,13 +52,31 @@ fn whole_view(files: &[(&str, i32)]) -> (TempDir, IrDb) {
     (dir, db)
 }
 
-/// A view with `files` (TEI bodies, each with its `sort_index`) loaded
-/// and bound.
-fn bound(files: &[(&str, i32)]) -> (TempDir, IrDb, ViewId) {
+fn indexed_by_default(files: &[&str]) -> (TempDir, IrDb) {
+    let files: Vec<(&str, i32)> = files.iter().zip(0..).map(|(&f, i)| (f, i)).collect();
+    let (dir, mut db) = opened();
+    let view = bind(&mut db, &files);
+    finish(&mut db, view, NO_SETS);
+    (dir, db)
+}
+
+fn opened() -> (TempDir, IrDb) {
     let dir = TempDir::new().expect("tempdir");
-    let mut db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
+    let db = IrDb::open(&dir.path().join(".tei-ir.sqlite")).expect("open");
+    (dir, db)
+}
+
+/// A view with `files` (TEI bodies, each with its `sort_index`) loaded
+/// and bound, the forms of a `choice` declared as readings.
+fn bound(files: &[(&str, i32)]) -> (TempDir, IrDb, ViewId) {
+    let (dir, mut db) = opened();
     db.with_lifecycle_tx(|tx| support::choices_as_readings(tx.conn()))
         .expect("choice readings");
+    let view = bind(&mut db, files);
+    (dir, db, view)
+}
+
+fn bind(db: &mut IrDb, files: &[(&str, i32)]) -> ViewId {
     let view = db.ensure_view("Edition").expect("view");
     for (i, (body, sort_index)) in files.iter().enumerate() {
         let path = format!("{i}.xml");
@@ -74,7 +92,7 @@ fn bound(files: &[(&str, i32)]) -> (TempDir, IrDb, ViewId) {
         db.load_source_file(sf, &tei, &ConflictMap::default()).expect("load");
         db.bind_view_file(view, sf, ViewFileKind::Tei, *sort_index).expect("bind");
     }
-    (dir, db, view)
+    view
 }
 
 /// Builds the route map and the search index of `view`, with `sets` as its
@@ -423,11 +441,157 @@ fn punctuation_in_the_string_s_reading_or_present_optional_is_shown() {
     assert_eq!(
         texts(&entries(&mut db, "omega", "units")),
         [
-            "alpha, «omega» … alpha «omega»",
+            "alpha, «omega»",
             "beta, «omega» … beta; «omega»",
             "gammabeta, «omega» … gammadelta; «omega»",
         ]
     );
+}
+
+#[test]
+fn a_supplied_word_gives_the_passage_once() {
+    let (_dir, mut db) =
+        indexed_by_default(&["<p>Ille autem <supplied>quasi</supplied> semen<supplied>,</supplied> cadens.</p>"]);
+    assert_eq!(
+        texts(&entries(&mut db, "semen", "units")),
+        ["Ille autem quasi «semen», cadens."]
+    );
+    assert_eq!(
+        texts(&entries(&mut db, "quasi", "units")),
+        ["Ille autem «quasi» semen, cadens."]
+    );
+    let dipl = Switches { form: Form::Diplomatic, ..NORM };
+    assert_eq!(
+        texts(&entries_with(&mut db, "semen", dipl, "units")),
+        ["Ille autem «semen» cadens."]
+    );
+}
+
+#[test]
+fn a_passage_supplied_whole_is_found_in_the_normalized_sequence() {
+    let dipl = Switches { form: Form::Diplomatic, ..NORM };
+    for body in [
+        "<p><supplied>quasi semen</supplied></p>",
+        "<p>ante <supplied><l>quasi semen</l></supplied> post</p>",
+        "<lg><l>ante</l><supplied><l>quasi semen</l></supplied></lg>",
+    ] {
+        let (_dir, mut db) = indexed_by_default(&[body]);
+        let found = texts(&entries(&mut db, "semen", "units"));
+        assert_eq!(found.len(), 1, "{body}");
+        assert!(found[0].contains("quasi «semen»"), "{body}: {found:?}");
+        assert!(entries_with(&mut db, "semen", dipl, "units").is_empty(), "{body}");
+    }
+}
+
+#[test]
+fn a_snippet_shows_no_space_for_the_gap_between_the_forms_of_a_choice() {
+    let dipl = Switches { form: Form::Diplomatic, ..NORM };
+    let cases = [
+        (
+            r#"<p><w>orðum</w><pc>:</pc> <pc pre="true">„</pc><w><choice><orig>Av</orig><reg>Alfa</reg></choice></w></p>"#,
+            "orðum",
+            "«orðum»: „Alfa",
+            "«orðum»: „Av",
+        ),
+        (
+            "<p>ok „<choice><orig>kapa</orig><reg>Kappa</reg></choice>“ heim</p>",
+            "ok",
+            "«ok» „Kappa“ heim",
+            "«ok» „kapa“ heim",
+        ),
+        (
+            "<p>ok „<choice>\n  <orig>kapa</orig>\n  <reg>Kappa</reg>\n</choice>“ heim</p>",
+            "ok",
+            "«ok» „Kappa“ heim",
+            "«ok» „kapa“ heim",
+        ),
+        (
+            "<p>ok „<choice><reg>Kappa</reg><orig>kapa</orig></choice>“ heim</p>",
+            "ok",
+            "«ok» „Kappa“ heim",
+            "«ok» „kapa“ heim",
+        ),
+        (
+            "<p><w>ok</w> <w><choice><orig>zæta</orig><reg>Zeta</reg></choice></w><pc><choice><orig>.</orig><reg>,</reg></choice></pc> <w>heim</w></p>",
+            "ok",
+            "«ok» Zeta, heim",
+            "«ok» zæta. heim",
+        ),
+        (
+            "<p><w>ok</w> <w><choice><sic>Epsioln</sic><corr>Epsilon</corr></choice></w><pc>,</pc> <w>heim</w></p>",
+            "ok",
+            "«ok» Epsilon, heim",
+            "«ok» Epsioln, heim",
+        ),
+        (
+            "<p>ok <choice><orig>iota</orig><reg>Iota</reg></choice>, heim</p>",
+            "ok",
+            "«ok» Iota, heim",
+            "«ok» iota, heim",
+        ),
+        (
+            "<p>ok „<app>\n  <lem>kapa</lem>\n  <rdg>gamma</rdg>\n</app>“ heim</p>",
+            "kapa",
+            "ok „«kapa»“ heim",
+            "ok „«kapa»“ heim",
+        ),
+        (
+            r#"<p><w>orðum</w><pc>:</pc> <pc pre="true">„</pc><w>Beta</w></p>"#,
+            "orðum",
+            "«orðum»: „Beta",
+            "«orðum»: „Beta",
+        ),
+    ];
+    for (body, query, normalized, diplomatic) in cases {
+        let (_dir, mut db) = indexed_by_default(&[body]);
+        assert_eq!(texts(&entries(&mut db, query, "units")), [normalized], "{body}");
+        assert_eq!(texts(&entries_with(&mut db, query, dipl, "units")), [diplomatic], "{body}");
+    }
+}
+
+#[test]
+fn a_snippet_keeps_the_gaps_inside_the_form_it_shows() {
+    let (_dir, mut db) = indexed_by_default(&[
+        "<p>ok <choice><orig>(<hi>a</hi>) <hi>b</hi></orig><reg>(<hi>s</hi>) <hi>t</hi></reg></choice> heim</p>",
+    ]);
+    let dipl = Switches { form: Form::Diplomatic, ..NORM };
+    assert_eq!(texts(&entries(&mut db, "ok", "units")), ["«ok» (s) t heim"]);
+    assert_eq!(texts(&entries_with(&mut db, "ok", dipl, "units")), ["«ok» (a) b heim"]);
+}
+
+#[test]
+fn a_profile_that_keeps_the_gaps_of_a_choice_shows_only_those_of_the_form_it_reads() {
+    let (_dir, mut db) = opened();
+    let view = bind(
+        &mut db,
+        &[("<p>ok „<choice><orig>Av</orig><reg>Alfa</reg></choice>“ heim</p>", 0)],
+    );
+    db.with_lifecycle_tx(|tx| {
+        let mut profile = IrDb::get_search_profile_in_conn(tx.conn())?;
+        profile.rule.retain(|r| r.element != "choice");
+        IrDb::set_search_profile_in_conn(tx.conn(), &profile)
+    })
+    .expect("profile");
+    finish(&mut db, view, NO_SETS);
+    let dipl = Switches { form: Form::Diplomatic, ..NORM };
+    assert_eq!(texts(&entries_with(&mut db, "ok", dipl, "units")), ["«ok» „Av“ heim"]);
+    assert_eq!(texts(&entries(&mut db, "ok", "units")), ["«ok» „ Alfa“ heim"]);
+}
+
+#[test]
+fn a_supplied_passage_beside_source_text_is_listed_under_its_element() {
+    let sets = r#"[{"id":"supplied","name":"Supplied","element":"supplied",
+        "snippets":{"mode":"element","max_chars":300}}]"#;
+    let (_dir, mut db) = opened();
+    let view = bind(&mut db, &[("<p>semen <supplied>cadens</supplied></p>", 0)]);
+    finish(&mut db, view, sets);
+    assert_eq!(texts(&entries(&mut db, "cadens", "supplied")), ["«cadens»"]);
+}
+
+#[test]
+fn a_word_broken_with_break_no_is_shown_whole() {
+    let (_dir, mut db) = indexed_by_default(&["<p>Die Glocken\n<lb break=\"no\"/>\nseil, hier</p>"]);
+    assert_eq!(texts(&entries(&mut db, "glockenseil", "units")), ["Die «Glockenseil», hier"]);
 }
 
 #[test]

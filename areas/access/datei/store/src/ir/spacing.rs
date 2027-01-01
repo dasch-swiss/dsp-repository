@@ -61,6 +61,11 @@ pub struct Matches {
 }
 
 impl Matches {
+    pub fn add_break_inside_a_word(&mut self) {
+        self.before.push(BREAK_INSIDE_A_WORD);
+        self.after.push(BREAK_INSIDE_A_WORD);
+    }
+
     fn is_empty(&self) -> bool {
         self.before.is_empty()
             && self.before_patterned.is_empty()
@@ -122,15 +127,22 @@ pub fn compile(overrides: &[SpacingOverride]) -> Result<Overrides, IrError> {
     Ok(Overrides { entries })
 }
 
-/// A selector's specificity counts its conditions beyond the element name:
-/// an attribute's presence 1, an attribute's value 2, each marker 1.
+/// A selector's specificity counts its conditions: the element name 1, an
+/// attribute's presence 1 more, an attribute's value 2 more, each marker 1
+/// more. 0 is left to [`BREAK_INSIDE_A_WORD`].
 fn specificity(selector: &ParsedSelector) -> u8 {
     match selector {
-        ParsedSelector::Bare { .. } => 0,
-        ParsedSelector::AttrPresent { .. } => 1,
-        ParsedSelector::AttrEquals { .. } => 2,
-        ParsedSelector::Markers { markers, .. } => u8::try_from(markers.len()).unwrap_or(u8::MAX),
+        ParsedSelector::Bare { .. } => 1,
+        ParsedSelector::AttrPresent { .. } => 2,
+        ParsedSelector::AttrEquals { .. } => 3,
+        ParsedSelector::Markers { markers, .. } => u8::try_from(markers.len()).unwrap_or(u8::MAX).saturating_add(1),
     }
+}
+
+const BREAK_INSIDE_A_WORD: Candidate = (0, false);
+
+pub fn breaks_inside_a_word(element: &str, attrs: &[(String, String)]) -> bool {
+    matches!(element, "pb" | "cb") && attrs.iter().any(|(name, value)| name == "break" && value == "no")
 }
 
 impl Overrides {

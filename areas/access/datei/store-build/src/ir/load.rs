@@ -459,11 +459,17 @@ pub fn load_in_conn_ex(
                 ])?;
                 let node_id = conn.last_insert_rowid();
                 stats.elements += 1;
-                let matches = if overrides.is_empty() {
+                let mut matches = if overrides.is_empty() {
                     None
                 } else {
                     overrides.matching(&NodeFacts::from_open(&element_name, &attr_rows, None))
                 };
+                if namespace_uri.is_none()
+                    && stack.last().is_some_and(|f| !f.element_only)
+                    && spacing::breaks_inside_a_word(&element_name, &attr_rows)
+                {
+                    matches.get_or_insert_default().add_break_inside_a_word();
+                }
 
                 // Insert attribute rows.
                 for (name, value) in &attr_rows {

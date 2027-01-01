@@ -124,6 +124,14 @@ const FIXTURES: &[Fixture] = &[
         page_words: &["Werth", "dieser", "Welt"],
     },
     Fixture {
+        name: "a page and a column break inside a word",
+        target: "head",
+        markup: "<head>Rat\n<pb break=\"no\" n=\"2\"/>\nhaus und Hand\n<cb break=\"no\"/>\nschuh</head>",
+        overrides: no_overrides,
+        words: &["Rathaus", "und", "Handschuh"],
+        page_words: &["Rathaus", "und", "Handschuh"],
+    },
+    Fixture {
         name: "children of a manuscript identifier",
         target: "msIdentifier",
         markup:

@@ -299,7 +299,7 @@ fn an_element_with_the_attribute_but_no_text_gives_nothing() {
 #[test]
 fn a_page_break_inside_the_element_leaves_the_value_with_the_text_before_it() {
     let (_d, _db, _v, out) = run(
-        "<pb/><p><w norm=\"X\">foo <pb/>bar</w></p>",
+        "<pb/><p><w norm=\"X\">foo, <pb/>bar</w></p>",
         &profile(Some("norm")),
         split_at_pb,
     );
@@ -317,7 +317,7 @@ fn a_page_break_inside_the_element_leaves_the_value_with_the_text_before_it() {
         out[0].norm_tokens[0].spans,
         [Span {
             char_start: 0,
-            char_end: "foo ".chars().count() as u32,
+            char_end: "foo, ".chars().count() as u32,
             ..*foo
         }]
     );

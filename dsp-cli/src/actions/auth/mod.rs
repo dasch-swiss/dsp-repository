@@ -2,6 +2,7 @@
 
 pub mod login;
 pub mod logout;
+mod prompt;
 pub mod set_token;
 pub mod status;
 pub mod token;

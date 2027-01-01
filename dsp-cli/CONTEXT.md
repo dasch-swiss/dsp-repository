@@ -259,6 +259,7 @@ The JWT the DSP-API returns from `POST /v2/authentication` on successful login; 
 
 **Login**:
 `dsp auth login` exchanges a user identifier (email address, username, or user IRI) and password for a token via the DSP-API and writes the result to the auth cache.
+With `-i` it asks for what was not given; otherwise a missing user is taken from the cache entry of that server, unless the password is piped.
 
 **Logout**:
 `dsp auth logout` removes the cached token for a server; idempotent — a no-op when nothing is cached.

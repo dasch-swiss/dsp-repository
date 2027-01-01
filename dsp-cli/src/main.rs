@@ -48,7 +48,8 @@ See `dsp docs connecting`."
             match notice_fmt {
                 Some(fmt) => {
                     // Best-effort server label; re-resolving is side-effect-free (flag/env/.env,
-                    // no network) and matches the success-path label. Unresolvable → omitted (D3).
+                    // no network) and matches the success-path label. Unresolvable → omitted (D3),
+                    // as is a server picked with `login -i`, which `server_flag` does not hold.
                     // NB: this is a deliberate second call to the same resolver run() used —
                     // it must stay in lockstep with run()'s resolution or the error-path label
                     // could diverge from what a successful run would show. Acceptable for a

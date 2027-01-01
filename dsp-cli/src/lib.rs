@@ -41,7 +41,8 @@ pub fn run(cli: Cli) -> Result<(), Diagnostic> {
 
     match cli.command {
         TopLevel::Auth { cmd } => match cmd {
-            AuthCmd::Login(args) => {
+            AuthCmd::Login(mut args) => {
+                actions::auth::login::ensure_server(&mut args)?;
                 let cfg = Config::resolve(args.server.as_deref(), allow_insecure)?;
                 let client = HttpDspClient::new()?;
                 let fmt = args.format.resolve();

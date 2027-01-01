@@ -55,6 +55,7 @@ or user IRI) plus a password, returning a JWT. There is no OAuth or device-code
 flow.
 
 ```
+dsp auth login -i                              # asks for server, user and password
 dsp auth login -s prod -u you@example.org     # prompts for the password
 dsp auth status -s prod                        # who am I on this server?
 dsp auth logout -s prod                        # clear the cached token
@@ -64,6 +65,14 @@ The token is cached per-server in `~/.config/dsp-cli/auth.toml` (mode `0600`), s
 you log in once and subsequent commands reuse it. Most v1 commands are reads
 against public endpoints and need no login; `dsp vre project dump` does
 (it requires a system administrator).
+
+`-i` / `--interactive` asks for whatever was not given, and needs a terminal. Without
+`-i`, nothing but the password is ever asked for. The user may be left out once you have
+logged in to that server: `dsp-cli` remembers it until you log out. After `set-token`,
+it is the owner of that token. When you pipe the password, always give the user.
+
+**Agents:** do not run `-i` yourself. Give the person the complete command from the error
+message, e.g. `dsp auth login -i -s prod`, to run in their own terminal.
 
 ### Auth-state disclosure
 

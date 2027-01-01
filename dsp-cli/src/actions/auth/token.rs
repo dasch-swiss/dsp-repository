@@ -23,7 +23,7 @@ use std::path::Path;
 
 use jiff::Timestamp;
 
-use crate::config::{AuthCache, Config, TokenOrigin, resolve_token};
+use crate::config::{AuthCache, Config, TokenOrigin, login_command, resolve_token, server_flags};
 use crate::diagnostic::Diagnostic;
 
 /// Print the resolved bearer token for `cfg.server` to stdout.
@@ -71,8 +71,10 @@ fn run_impl(
 
     match resolve_token(env_token, &cache, &cfg.server) {
         None => Err(Diagnostic::AuthRequired(format!(
-            "no token for {}; run `dsp auth login`, pipe one to `dsp auth set-token`, or set DSP_TOKEN",
-            cfg.server
+            "no token for {}; run `{}`, pipe one to `dsp auth set-token {}`, or set DSP_TOKEN",
+            cfg.server,
+            login_command(&cfg.server),
+            server_flags(&cfg.server)
         ))),
         Some(resolved) => {
             // Exhaustive match, no wildcard: a future TokenOrigin variant must
@@ -95,8 +97,9 @@ fn run_impl(
                         cfg.server
                     ),
                     TokenOrigin::Cache => format!(
-                        "the cached token for {} has expired; run `dsp auth login` to refresh",
-                        cfg.server
+                        "the cached token for {} has expired; run `{}` to refresh",
+                        cfg.server,
+                        login_command(&cfg.server)
                     ),
                 };
                 return Err(Diagnostic::AuthRequired(msg));
@@ -212,7 +215,7 @@ mod tests {
         };
         // Cache-origin remedy: log in to refresh the cached token.
         assert!(
-            msg.contains("cached") && msg.contains("login"),
+            msg.contains("cached") && msg.contains("`dsp auth login -i -s https://api.test.dasch.swiss`"),
             "cache-expired message should name the cached token and the login remedy: {msg}"
         );
         assert!(out.is_empty(), "nothing should be printed on error");
@@ -227,6 +230,10 @@ mod tests {
         let (result, out) = run_buf(&cfg, &cache_path, None);
         let err = result.expect_err("expected AuthRequired when no token is cached");
         assert!(matches!(err, Diagnostic::AuthRequired(_)), "expected AuthRequired, got {err:?}");
+        for command in ["dsp auth login -i", "dsp auth set-token"] {
+            let complete = format!("`{command} -s https://api.test.dasch.swiss`");
+            assert!(err.to_string().contains(&complete), "{err}");
+        }
         assert!(out.is_empty(), "nothing should be printed on error");
     }
 

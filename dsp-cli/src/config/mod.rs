@@ -35,7 +35,7 @@ use crate::diagnostic::Diagnostic;
 /// that matches no shortcut passes through unchanged as a literal URL.
 ///
 /// Reachability of each host was last verified 2026-05-27 via `GET /health`.
-const SHORTCUTS: &[(&str, &str)] = &[
+pub(crate) const SHORTCUTS: &[(&str, &str)] = &[
     ("prod", "https://api.dasch.swiss"),
     ("stage", "https://api.stage.dasch.swiss"),
     ("dev", "https://api.dev.dasch.swiss"),
@@ -162,10 +162,97 @@ fn sanitize_for_diagnostic(s: &str) -> String {
     s.chars().filter(|c| !c.is_control()).collect()
 }
 
+pub(crate) fn login_command(server: &str) -> String {
+    format!("dsp auth login -i {}", server_flags(server))
+}
+
+pub(crate) fn server_flags(server: &str) -> String {
+    let name = SHORTCUTS
+        .iter()
+        .find(|(_, url)| *url == server)
+        .map_or(server, |(name, _)| *name);
+    let insecure = if validate_scheme(server, false).is_err() {
+        " --allow-insecure-server"
+    } else {
+        ""
+    };
+    format!("-s {}{insecure}", shell_quote(name))
+}
+
+pub(crate) fn login_remedy(server: &str) -> String {
+    remedy_for(server, std::env::var("DSP_TOKEN").ok().as_deref())
+}
+
+fn remedy_for(server: &str, env_token: Option<&str>) -> String {
+    let command = login_command(server);
+    match env_token {
+        Some(token) if !token.trim().is_empty() => {
+            format!("replace DSP_TOKEN, which overrides a login, or remove it (shell or .env) and run `{command}`")
+        }
+        _ => format!("run `{command}`"),
+    }
+}
+
+fn shell_quote(value: &str) -> String {
+    let is_plain = |c: char| c.is_ascii_alphanumeric() || "-._:/@%+,".contains(c);
+    if !value.is_empty() && value.chars().all(is_plain) {
+        value.to_string()
+    } else {
+        format!("'{}'", value.replace('\'', r"'\''"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::diagnostic::Diagnostic;
+
+    #[test]
+    fn remedy_says_that_a_login_does_not_replace_dsp_token() {
+        assert_eq!(
+            remedy_for("https://api.dev.dasch.swiss", None),
+            "run `dsp auth login -i -s dev`"
+        );
+        assert_eq!(
+            remedy_for("https://api.dev.dasch.swiss", Some(" ")),
+            "run `dsp auth login -i -s dev`"
+        );
+        let with_token = remedy_for("https://api.dev.dasch.swiss", Some("jwt"));
+        assert!(
+            with_token.contains("remove it (shell or .env) and run `dsp auth login -i -s dev`"),
+            "{with_token}"
+        );
+    }
+
+    #[test]
+    fn login_command_names_a_built_in_server_by_its_shortcut() {
+        assert_eq!(login_command("https://api.dev.dasch.swiss"), "dsp auth login -i -s dev");
+        assert_eq!(login_command("http://0.0.0.0:3333"), "dsp auth login -i -s local");
+    }
+
+    #[test]
+    fn login_command_names_any_other_server_by_its_url() {
+        assert_eq!(
+            login_command("https://api.example.org"),
+            "dsp auth login -i -s https://api.example.org"
+        );
+    }
+
+    #[test]
+    fn login_command_quotes_a_server_that_the_shell_would_interpret() {
+        assert_eq!(
+            login_command("https://x.org/;it's"),
+            r"dsp auth login -i -s 'https://x.org/;it'\''s'"
+        );
+    }
+
+    #[test]
+    fn login_command_repeats_the_override_that_an_insecure_server_needs() {
+        assert_eq!(
+            login_command("http://api.example.org"),
+            "dsp auth login -i -s http://api.example.org --allow-insecure-server"
+        );
+    }
 
     #[test]
     fn resolve_with_literal_url() {

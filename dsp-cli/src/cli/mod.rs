@@ -415,8 +415,13 @@ pub struct LoginArgs {
 
     /// User identifier for authentication: an email address, a username, or a user IRI.
     /// Can also be set via the `DSP_USER` environment variable or a `.env` file.
+    /// Defaults to the user cached for the server, unless the password is piped.
     #[arg(short = 'u', long, env = "DSP_USER")]
     pub user: Option<String>,
+
+    /// Ask for the server, user and password that were not given. Needs a terminal.
+    #[arg(short = 'i', long)]
+    pub interactive: bool,
 
     #[command(flatten)]
     pub format: FormatArgs,
@@ -569,7 +574,7 @@ pub enum ProjectCmd {
     /// unless `--include-admin` is given.
     ///
     /// **Requires a system-administrator token.** Obtain one via
-    /// `dsp auth login --server <server>` or set the `DSP_TOKEN` environment
+    /// `dsp auth login -i -s <server>` or set the `DSP_TOKEN` environment
     /// variable.
     Dump(ProjectDumpArgs),
 }
@@ -622,7 +627,7 @@ pub struct ProjectDescribeArgs {
 /// structured RDF data.
 ///
 /// **Requires a system-administrator token.** Obtain one via
-/// `dsp auth login --server <server>` or set the `DSP_TOKEN` environment
+/// `dsp auth login -i -s <server>` or set the `DSP_TOKEN` environment
 /// variable.
 #[derive(Debug, Args)]
 #[command(after_help = AFTER_HELP_PROJECT_DUMP)]

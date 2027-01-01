@@ -58,6 +58,7 @@ the CLI warns once, before any authenticated request, that a token acquired for 
 
 ```
 dsp auth login --server <s> --user <email|username|iri>   # prompts for password interactively (stdin if not TTY)
+dsp auth login -i                             # asks for the server, user and password that were not given
 dsp auth status --server <s>                  # shows auth state for that server
 dsp auth logout --server <s>                  # clears cached token for that server
 dsp auth set-token --server <s>               # reads a JWT from stdin, verifies it with a live probe, caches it only if the probe succeeds
@@ -69,6 +70,14 @@ dsp auth token --server <s>                   # prints the resolved bearer token
 - **`DSP_USER`** env var (or `.env`) supplies the `--user` value (`-u`) for `dsp auth login`; the value may be an email address, a username, or a user IRI.
   The CLI detects the identifier type from the value: an `http(s)://` prefix is a user IRI, a value containing `@` an email address, anything else a username;
   the matching DSP-API JSON key (`iri`, `email`, or `username`) is sent in the request body.
+  Without `--user` and `DSP_USER`, login reuses the `user` cached for that server, an expired entry included. It is never taken from another server's entry,
+  and not used when the password would be read from a pipe: a command without a user would otherwise wait on a pipe that stays open.
+- **Only `-i` / `--interactive` asks for a missing server or user**, and it needs a terminal (stdin and stderr): without one it fails at once (exit `2`).
+  Without `-i`, a missing server, or a user neither given nor cached, is a usage error even in a terminal, because some agents run in one. The server list has no default, for the reason in *Environment selection*.
+- **A message that suggests a login names a complete command**, with `-i` and the server of the failed request (`login_command` in `src/config/mod.rs`),
+  because agents pass it on to a person unchanged. When `DSP_TOKEN` is set, it also says that the variable overrides a login.
+  The disclosure note `login to see private resources` (below) is not such a message: it describes the result.
+- **An empty password is refused** before any request.
 - **`DSP_PASSWORD`** env var (or `.env`) supplies the password non-interactively. **Local / dev / test setups only — never a production password.**
   It is a durable plaintext master credential on disk; for non-interactive use against real environments, prefer the scoped, expiring `DSP_TOKEN`.
   This is a deliberate carve-out from the "password never leaves interactive/stdin" stance,
@@ -89,7 +98,7 @@ dsp auth token --server <s>                   # prints the resolved bearer token
 
 Commands attempt unauthenticated requests when no token is available. Public DSP-API endpoints respond normally. Private resources behave one of two ways depending on the endpoint:
 
-1. The endpoint returns a 401/403 — `dsp-cli` produces a clear error: "this resource requires authentication; run `dsp auth login --server <s>` first".
+1. The endpoint returns a 401/403 — `dsp-cli` produces a clear error: "this resource requires authentication; run `dsp auth login -i -s <s>` first".
 2. The endpoint **silently filters** the response to the subset the caller is allowed to see (true for **instance-side endpoints**: resource listings, search, etc.).
    Project metadata and data models are always fully public and unaffected.
 
@@ -118,6 +127,7 @@ The sanitisation consequences for `sparql query` are in [dsp-cli/ADR-0016](0016-
 ## Considered Options
 
 - **A default server** (e.g. `prod`). Rejected: accidental-prod operations.
+- **Asking for a missing server or user whenever there is a terminal**, without `-i`. Rejected: an agent that runs in a terminal would wait for input.
 - **Password as a CLI flag.** Rejected: it lands in shell history and `ps`.
 - **Sanitising a server value containing control characters.** Rejected: it would change the auth-cache key and the string sent in requests; refusal is safer.
 - **A config file for user-defined server shortcuts and non-secret server selection** (a safe-to-commit `dsp.toml`). *Deferred*, not rejected. It may be the

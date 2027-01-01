@@ -313,10 +313,13 @@ async fn status_403_returns_auth_required() {
     .expect("blocking thread should not panic");
 
     assert!(result.is_err(), "403 must return Err");
+    let err = result.unwrap_err();
     assert!(
-        matches!(result.unwrap_err(), Diagnostic::AuthRequired(_)),
+        matches!(err, Diagnostic::AuthRequired(_)),
         "403 must map to Diagnostic::AuthRequired (not ServerError)"
     );
+    let command = format!("`dsp auth login -i -s {}`", server.uri());
+    assert!(err.to_string().contains(&command), "{err}");
 }
 
 // ---------------------------------------------------------------------------

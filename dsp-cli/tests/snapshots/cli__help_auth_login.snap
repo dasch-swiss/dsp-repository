@@ -23,9 +23,12 @@ Options:
           [env: DSP_ALLOW_INSECURE_SERVER=]
 
   -u, --user <USER>
-          User identifier for authentication: an email address, a username, or a user IRI. Can also be set via the `DSP_USER` environment variable or a `.env` file
+          User identifier for authentication: an email address, a username, or a user IRI. Can also be set via the `DSP_USER` environment variable or a `.env` file. Defaults to the user cached for the server, unless the password is piped
           
           [env: DSP_USER=]
+
+  -i, --interactive
+          Ask for the server, user and password that were not given. Needs a terminal
 
       --format <FORMAT>
           Output format (default: prose)

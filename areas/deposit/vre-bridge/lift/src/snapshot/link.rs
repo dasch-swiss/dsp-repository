@@ -32,9 +32,10 @@ const PREDICATES: &[&str] = &[
 ];
 
 /// The stats lines a direct triple that is not carried is counted under.
-pub(crate) const TO_DELETED_RESOURCE: &str = "link or membership to a deleted resource (§11)";
+pub(crate) const TO_DELETED_RESOURCE: &str = "link or membership to a deleted or left-out resource (§11)";
 pub(crate) const TO_NON_RESOURCE: &str = "link or membership to an IRI that is not a resource of the dump (§11)";
-pub(crate) const LINK_VALUE_DROPPED: &str = "link or membership whose LinkValues are all deleted or superseded (§6)";
+pub(crate) const LINK_VALUE_DROPPED: &str =
+    "link or membership whose LinkValues are all deleted, superseded or left out (§6)";
 
 /// `(subject, predicate, object)` of a direct triple, as IRIs.
 type Triple = (String, String, String);
@@ -43,11 +44,11 @@ type Triple = (String, String, String);
 pub(crate) struct Links {
     /// Triples a live LinkValue describes.
     live: BTreeSet<Triple>,
-    /// Triples only deleted or superseded LinkValues describe (a live one may also).
+    /// Triples a deleted, superseded or left-out LinkValue describes (a live one may also).
     dropped: BTreeSet<Triple>,
-    /// Resources that are not deleted: the only targets a link may have.
+    /// The selected resources: the only targets a link may have.
     resources: BTreeSet<String>,
-    /// Deleted resources, so a link to one is counted apart from other IRIs.
+    /// Deleted and left-out resources, so a link to one is counted apart from other IRIs.
     deleted: BTreeSet<String>,
     /// Dump subjects with no kind: already a violation, so a link to one is not
     /// reported a second time.

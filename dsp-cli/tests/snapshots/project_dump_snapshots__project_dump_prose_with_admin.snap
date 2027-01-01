@@ -1,0 +1,6 @@
+---
+source: dsp-cli/tests/project_dump_snapshots.rs
+expression: buf_to_string(&buf)
+---
+Wrote ./0001-20260529T120000Z.zip (12345678 bytes).
+It contains admin data: names, email addresses and password hashes of the project's users.

@@ -35,7 +35,7 @@ struct MetaClaims {
 /// claim. Absence of a claim is not an error; `extract_meta` returns `None`
 /// only when the input is not a parseable JWT at all.
 pub(crate) struct JwtMeta {
-    pub exp: Option<chrono::DateTime<chrono::Utc>>,
+    pub exp: Option<jiff::Timestamp>,
     pub sub: Option<String>,
 }
 
@@ -58,7 +58,7 @@ pub(crate) fn extract_meta(token: &str) -> Option<JwtMeta> {
     jsonwebtoken::dangerous::insecure_decode::<MetaClaims>(token)
         .ok()
         .map(|td| JwtMeta {
-            exp: td.claims.exp.and_then(|e| chrono::DateTime::from_timestamp(e, 0)),
+            exp: td.claims.exp.and_then(|e| jiff::Timestamp::from_second(e).ok()),
             sub: td.claims.sub,
         })
 }
@@ -66,13 +66,13 @@ pub(crate) fn extract_meta(token: &str) -> Option<JwtMeta> {
 /// Extract the `exp` claim from a JWT and return it as a UTC timestamp.
 ///
 /// Returns `None` if the token is malformed, lacks an `exp` claim, or
-/// contains an `exp` value that cannot be represented as a `DateTime`.
+/// contains an `exp` value that cannot be represented as a `Timestamp`.
 ///
 /// Signature validation is disabled — see module-level doc. The return value
 /// is for display only (`dsp auth status` expiry). **Do not** use it for any
 /// access-control decision: the token is trusted because it arrived over the
 /// authenticated HTTPS channel, not because its claims were verified here.
-pub(crate) fn extract_exp(token: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+pub(crate) fn extract_exp(token: &str) -> Option<jiff::Timestamp> {
     extract_meta(token).and_then(|m| m.exp)
 }
 
@@ -100,9 +100,9 @@ mod tests {
         // Unix timestamp 1700000000 = 2023-11-14T22:13:20Z
         let token = make_jwt(&serde_json::json!({ "exp": 1700000000_i64 }));
         let result = extract_exp(&token);
-        assert!(result.is_some(), "expected Some(DateTime) for token with exp claim");
+        assert!(result.is_some(), "expected Some(Timestamp) for token with exp claim");
         let dt = result.unwrap();
-        assert_eq!(dt.timestamp(), 1700000000);
+        assert_eq!(dt.as_second(), 1700000000);
     }
 
     #[test]
@@ -137,9 +137,9 @@ mod tests {
         let result = extract_exp(&token);
         assert!(
             result.is_some(),
-            "expected Some(DateTime) for a real-world token bearing an aud claim"
+            "expected Some(Timestamp) for a real-world token bearing an aud claim"
         );
-        assert_eq!(result.unwrap().timestamp(), 1782457152);
+        assert_eq!(result.unwrap().as_second(), 1782457152);
     }
 
     #[test]
@@ -156,7 +156,7 @@ mod tests {
         .expect("test JWT encoding should not fail");
         let result = extract_exp(&token);
         assert!(result.is_some());
-        assert_eq!(result.unwrap().timestamp(), 1800000000);
+        assert_eq!(result.unwrap().as_second(), 1800000000);
     }
 
     // ── extract_meta tests (new) ───────────────────────────────────────────────
@@ -188,7 +188,7 @@ mod tests {
         let meta = extract_meta(&token).expect("expected Some for valid JWT");
         assert_eq!(meta.sub.as_deref(), Some("http://rdfh.ch/users/root"));
         assert!(meta.exp.is_some());
-        assert_eq!(meta.exp.unwrap().timestamp(), 1782457152);
+        assert_eq!(meta.exp.unwrap().as_second(), 1782457152);
     }
 
     #[test]

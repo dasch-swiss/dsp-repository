@@ -27,7 +27,7 @@ The catalog has ten topics. The operational topics `workflows`, `identifiers` an
 
 | Topic | Purpose |
 |---|---|
-| `dsp-cli` | What this CLI is, who it is for, the AI-agent-first design philosophy, key principles (prose by default, agent-mediated chaining, no implicit state), and its limitations (schema-side read-only; one server-wide dump slot; `structure` omits reused-from-sibling link fields). |
+| `dsp-cli` | What this CLI is, who it is for, the AI-agent-first design philosophy, key principles (prose by default, agent-mediated chaining, no implicit state), and its limitations (schema-side read-only; one dump generated at a time; `structure` omits reused-from-sibling link fields). |
 | `dsp` | What the DaSCH Service Platform is. VRE vs Repository. What DSP-API exposes and why it is verbose. Just enough orientation for someone new to DSP. |
 | `concepts` | The domain vocabulary: project, data-model, resource-type, field, value, value-type, built-in, representation. End-user form of `CONTEXT.md`. Includes the "we say data-model where DSP-API says ontology" mapping. |
 | `connecting` | High-level auth and environments model. Why there is no default server. How `.env` is loaded. The auth-state disclosure. The browser-token-harvest flow (read `localStorage.ACCESS_TOKEN`, feed it via `DSP_TOKEN` or `dsp auth set-token`). Flag-level details remain in `--help`. |

@@ -17,7 +17,8 @@ use super::writer::Snapshot;
 use super::{Stats, representation, vocab};
 use crate::LiftError;
 use crate::guard::{AccessRights, Rights};
-use crate::model::{self, nn};
+use crate::links::LeftOutTargets;
+use crate::model::{self, kb, nn};
 use crate::selection::{Dropped, Selection};
 
 /// Emit `a dao:Resource`, `dao:sourceClass`, the plain `rdfs:label` and the
@@ -44,6 +45,7 @@ pub(crate) fn emit(
         ontology,
         lists,
         links,
+        left_out: LeftOutTargets::of(index, selection),
         snapshot,
         stats,
         violations,
@@ -62,7 +64,10 @@ pub(crate) fn emit(
             .as_ref()
             .ok_or_else(|| internal("a resource is classified by its one rdf:type", entry.node.as_str()))?;
         if !selection.has_resource(entry.node.as_str()) {
-            run.omit("deleted resource");
+            run.omit(match selection.dropped(entry.node.as_str()) {
+                Some(Dropped::LeftOut) => "left-out resource (§11)",
+                _ => "deleted resource",
+            });
             continue;
         }
         run.resource(entry, class)?;
@@ -70,6 +75,8 @@ pub(crate) fn emit(
     run.finish();
     Ok(())
 }
+
+const URI_TO_LEFT_OUT: &str = "URI value to a left-out item (§11)";
 
 /// One pass over the resources: what every edge rule reads, the output, and the
 /// state the checks after the last resource need.
@@ -81,6 +88,7 @@ struct Run<'i, 'o> {
     ontology: &'i Ontology,
     lists: &'i LiveLists,
     links: &'i Links,
+    left_out: LeftOutTargets,
     snapshot: &'o mut Snapshot,
     stats: &'o mut Stats,
     violations: &'o mut Violations,
@@ -124,8 +132,8 @@ impl<'i> Run<'i, '_> {
             let p = p.as_ref();
             match handling {
                 Handling::Value => self.value(s, p, iri(s, o)?, &mut pending)?,
-                Handling::Link => self.link(s, p, iri(s, o)?, &mut pending),
-                Handling::Membership => self.membership(s, p, iri(s, o)?),
+                Handling::Link => self.link(s, p, iri(s, o)?, &mut pending)?,
+                Handling::Membership => self.membership(s, p, iri(s, o)?)?,
                 Handling::Seqnum => pending.seqnums.extend(self.seqnum(s.as_str(), iri(s, o)?)?),
                 Handling::FileValue => self.file_value(iri(s, o)?, &mut pending)?,
                 // §2 structure is emitted below; §11's filter and omitted predicates,
@@ -154,8 +162,22 @@ impl<'i> Run<'i, '_> {
             self.omit(dropped.value_reason());
             return Ok(());
         }
+        rights_of(self.rights, value.node.as_str())?;
+        if kind == ValueKind::Uri && self.leads_to_left_out(value) {
+            self.omit(URI_TO_LEFT_OUT);
+            return Ok(());
+        }
         pending.annotation.value(p);
-        let emitted = value::emit(p, value, kind, self.lists, self.snapshot, self.stats, self.violations);
+        let emitted = value::emit(
+            p,
+            value,
+            kind,
+            self.lists,
+            &self.left_out,
+            self.snapshot,
+            self.stats,
+            self.violations,
+        );
         if let Some(node) = emitted {
             self.snapshot.put(s, p, node.as_ref());
             self.mint(node.as_str(), value.node.as_str());
@@ -163,32 +185,48 @@ impl<'i> Run<'i, '_> {
         Ok(())
     }
 
+    fn leads_to_left_out(&self, uri: &Entry) -> bool {
+        kinds::objects(uri, kb::VALUE_HAS_URI)
+            .iter()
+            .any(|o| matches!(o, Term::Literal(l) if self.left_out.has(l.value())))
+    }
+
     /// §6: the direct triple itself, when it is carried.
-    fn link(&mut self, s: NamedNodeRef<'_>, p: NamedNodeRef<'i>, o: NamedNodeRef<'i>, pending: &mut Pending<'i>) {
+    fn link(
+        &mut self,
+        s: NamedNodeRef<'_>,
+        p: NamedNodeRef<'i>,
+        o: NamedNodeRef<'i>,
+        pending: &mut Pending<'i>,
+    ) -> Result<(), LiftError> {
         let carried = self.links.carried(s.as_str(), p.as_str(), o, self.stats, self.violations);
         if let Some(target) = carried {
+            rights_of(self.rights, target.as_str())?;
             self.snapshot.put(s, p, target);
             self.stats.links += 1;
             pending.annotation.link(p, target);
         }
+        Ok(())
     }
 
     /// §7: `dao:isPartOf` for a carried membership. Two sub-properties of
     /// `kb:isPartOf` naming one parent give one edge, counted once.
-    fn membership(&mut self, s: NamedNodeRef<'_>, p: NamedNodeRef<'_>, o: NamedNodeRef<'_>) {
+    fn membership(&mut self, s: NamedNodeRef<'_>, p: NamedNodeRef<'_>, o: NamedNodeRef<'_>) -> Result<(), LiftError> {
         let carried = self.links.carried(s.as_str(), p.as_str(), o, self.stats, self.violations);
         let Some(parent) = carried else {
-            return;
+            return Ok(());
         };
+        rights_of(self.rights, parent.as_str())?;
         let parents = self.parts.entry(s.as_str().to_string()).or_default();
         if parents.insert(parent.as_str().to_string()) {
             self.snapshot.put(s, nn(vocab::DAO_IS_PART_OF).as_ref(), parent);
             self.stats.memberships += 1;
         }
+        Ok(())
     }
 
     /// §7: the value of the seqnum edge `<s> … <o>`, or `None` when it is a
-    /// deleted or superseded value (counted, and not one of the resource's seqnums).
+    /// deleted, superseded or left-out value (counted, and not one of the resource's seqnums).
     fn seqnum(&mut self, s: &str, o: NamedNodeRef<'_>) -> Result<Option<Seqnum>, LiftError> {
         let Some(value) = self.index.get(o.as_str()) else {
             self.violations.record(Rule::InvalidSeqnum, s, o.as_str());
@@ -203,6 +241,7 @@ impl<'i> Run<'i, '_> {
                 self.omit(dropped.value_reason());
                 return Ok(None);
             }
+            rights_of(self.rights, o.as_str())?;
         }
         let class = subject.class.as_ref().map(|c| c.as_str());
         if class.and_then(ValueKind::of_class) != Some(ValueKind::Integer) {
@@ -268,7 +307,7 @@ impl<'i> Run<'i, '_> {
     }
 
     /// `None` for a selected value, else why it is not selected. A value a
-    /// selected resource names is selected unless it is deleted or superseded.
+    /// selected resource names is selected unless it is deleted, superseded or left out.
     fn unselected(&self, value: &Entry) -> Result<Option<Dropped>, LiftError> {
         let iri = value.node.as_str();
         if self.selection.has_value(iri) {

@@ -26,3 +26,7 @@ insert_final_newline = unset
 [areas/access/dpe/server/data/**]
 insert_final_newline = unset
 trim_trailing_whitespace = unset
+
+[areas/deposit/vre-bridge/*/testdata/pinned/**]
+insert_final_newline = unset
+trim_trailing_whitespace = unset

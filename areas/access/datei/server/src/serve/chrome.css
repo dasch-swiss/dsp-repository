@@ -612,6 +612,10 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
 .chrome .chunknav .navlink { min-width: 44px; justify-content: center; }
 .chrome .chunknav .navlink.disabled { color: var(--datei-disabled-ink); cursor: default; }
 .chrome .chunknav .navlink.disabled:hover { background: none; }
+/* Prev and Next are framed while the arrow keys act. */
+.chrome:has(.reading-text:focus) .chunknav a.navlink:not(:focus-visible) { outline: 1px solid; outline-offset: -1px; }
+/* Inside the text's edge, where the scroller cannot clip it. */
+.chrome section.reading-text[tabindex]:focus-visible { outline-offset: -2px; }
 .chrome .chunknav .navpos { color: var(--datei-ink-3); font-size: var(--datei-size-small); }
 .chrome .chunknav > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .chrome .chunknav > div:empty { display: none; }
@@ -782,20 +786,22 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
 .chrome .reading-body { display: flex; align-items: flex-start; gap: 8px; padding-right: 16px; }
 /* Room for the drawer's handle between the drawer and the text. */
 .chrome .reading-body > .panel-drawer { margin-right: 24px; }
-.chrome .edition { --edition-pad-top: 24px; --edition-pad-bottom: 60px; flex: 1; min-width: 0;
-    padding: var(--edition-pad-top) 24px var(--edition-pad-bottom) 72px; }
+.chrome .reading-text { --edition-pad-start: 72px; --edition-pad-end: 24px; flex: 1; min-width: 0; }
+.chrome .edition { --edition-pad-top: 24px; --edition-pad-bottom: 60px;
+    padding: var(--edition-pad-top) var(--edition-pad-end) var(--edition-pad-bottom) var(--edition-pad-start); }
 /* A page-width view sets the edition on a page-like measure, centred in
    the space beside the panel; a narrow viewport (below) keeps it full. */
-.chrome .edition[data-page-width="page"] { flex: 0 1 var(--datei-page-measure); margin-inline: auto; }
+.chrome .edition[data-page-width="page"] { max-width: var(--datei-page-measure); margin-inline: auto; }
 /* With an image pane the text and the pane share the free width 1:1 above
    their minimum widths; a page-width text stops at its measure and the
    rest goes to the pane. They wrap, the pane below the text, when both
    minimums do not fit; the drawer beside them never wraps. */
 .chrome .datei-reading-split { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-start;
     gap: 16px; }
-.chrome .datei-reading-split > .edition { flex: 1 1 var(--datei-text-min-width); }
-.chrome .datei-reading-split > .edition[data-page-width="page"] { max-width: var(--datei-page-measure);
-    margin-inline: 0; }
+.chrome .datei-reading-split > .reading-text { --edition-pads: calc(var(--edition-pad-start) + var(--edition-pad-end));
+    flex: 1 1 calc(var(--datei-text-min-width) + var(--edition-pads)); }
+.chrome .datei-reading-split > .reading-text:has(> .edition[data-page-width="page"]) {
+    max-width: calc(var(--datei-page-measure) + var(--edition-pads)); }
 /* The pane stays in view while the text scrolls, as high as the reading
    area, and its viewer fills it. */
 .chrome .datei-image-pane { flex: 1 1 var(--datei-image-pane-min-width); min-width: 0; position: sticky; top: 0;
@@ -928,7 +934,7 @@ body.chrome > main.reading { display: flex; flex-direction: column; overflow: hi
     .chrome .reading-scroll { overflow: visible; container-type: normal; }
     .chrome .datei-image-pane { position: static; block-size: min(70vh, 40rem); }
     .chrome .edition > .datei-grid { min-height: 0; }
-    .chrome .edition { padding-left: 48px; }
+    .chrome .reading-text { --edition-pad-start: 48px; }
     .chrome .panel-drawer-finder { scroll-padding-top: var(--finder-results-head); }
 }
 /* The panel's fast filter: one clear button inside the input's end, shown

@@ -1,0 +1,113 @@
+site {
+    title "Kites"
+    languages "en" "de"
+    default-language "en"
+    nav {
+        item label="nav-kites" route="/kites"
+    }
+    chrome {
+        string "nav-kites" { en "Kites"; de "Drachen"; }
+        string "order-span" { en "By span"; de "Nach Spannweite"; }
+        string "search-kites" { en "Search kites"; de "Drachen suchen"; }
+    }
+}
+
+labels {
+    property "name" { en "Name"; de "Name"; }
+    property "description" { en "Description"; de "Beschreibung"; }
+    property "shape" { en "Shape"; de "Form"; }
+    property "mark" { en "Mark"; de "Zeichen"; }
+    property "workshop" { en "Workshop"; de "Werkstatt"; }
+    property "year" { en "Year"; de "Jahr"; }
+    class "Kite" {
+        en "Kite"
+        de "Drachen"
+        plural { en "kites"; de "Drachen"; }
+    }
+}
+
+page id="home" route="/"
+
+page id="kites" route="/kites" {
+    resource-list id="kite-list" class="Kite" media="image" grid=#true {
+        sort property="year"
+        order-by key="span" property="span" label="order-span"
+        per-page 12
+        gloss property="description"
+        chip property="shape"
+    }
+    facet-panel target="kite-list" {
+        facet property="shape" kind="list"
+        facet property="mark" kind="list"
+        facet property="workshop" kind="list"
+    }
+    search-bar target="kite-list" searches="name" "description" placeholder="search-kites"
+}
+
+page id="kite" route="/kites/:id" {
+    resource-detail id="$id" class="Kite" title-property="name" media="image" {
+        show-properties "name" "description" "year" "shape" "mark" "workshop"
+    }
+}
+
+page id="exhibition" route="/exhibitions/:exhibition" {
+    resource-list id="exhibition-list" class="Kite" {
+        where property="year" range-start=1901 range-end=1915
+        sort property="year"
+        per-page 12
+    }
+    facet-panel target="exhibition-list" {
+        facet property="shape" kind="list"
+    }
+    search-bar target="exhibition-list" searches="name" "description" placeholder="search-kites"
+}
+
+remodel {
+    shortcode "0001"
+
+    list "shape" {
+        list-node "delta" iri="http://rdfh.ch/lists/0001/delta" { en "Delta"; de "Delta"; }
+        list-node "box" iri="http://rdfh.ch/lists/0001/box" { en "Box"; de "Kasten"; }
+        list-node "sled" iri="http://rdfh.ch/lists/0001/sled" { en "Sled"; de "Schlitten"; }
+    }
+    list "mark" {
+        list-node "plain" iri="http://rdfh.ch/lists/0001/plain" { en "Plain"; de "Ohne"; }
+        list-node "a&b=c+d é" iri="http://rdfh.ch/lists/0001/special" { en "a&b=c+d é"; de "a&b=c+d é"; }
+    }
+    list "workshop" {
+        list-node "w01" iri="http://rdfh.ch/lists/0001/w01" { en "Workshop 1"; de "Werkstatt 1"; }
+        list-node "w02" iri="http://rdfh.ch/lists/0001/w02" { en "Workshop 2"; de "Werkstatt 2"; }
+        list-node "w03" iri="http://rdfh.ch/lists/0001/w03" { en "Workshop 3"; de "Werkstatt 3"; }
+        list-node "w04" iri="http://rdfh.ch/lists/0001/w04" { en "Workshop 4"; de "Werkstatt 4"; }
+        list-node "w05" iri="http://rdfh.ch/lists/0001/w05" { en "Workshop 5"; de "Werkstatt 5"; }
+        list-node "w06" iri="http://rdfh.ch/lists/0001/w06" { en "Workshop 6"; de "Werkstatt 6"; }
+        list-node "w07" iri="http://rdfh.ch/lists/0001/w07" { en "Workshop 7"; de "Werkstatt 7"; }
+        list-node "w08" iri="http://rdfh.ch/lists/0001/w08" { en "Workshop 8"; de "Werkstatt 8"; }
+        list-node "w09" iri="http://rdfh.ch/lists/0001/w09" { en "Workshop 9"; de "Werkstatt 9"; }
+        list-node "w10" iri="http://rdfh.ch/lists/0001/w10" { en "Workshop 10"; de "Werkstatt 10"; }
+        list-node "w11" iri="http://rdfh.ch/lists/0001/w11" { en "Workshop 11"; de "Werkstatt 11"; }
+        list-node "w12" iri="http://rdfh.ch/lists/0001/w12" { en "Workshop 12"; de "Werkstatt 12"; }
+        list-node "w13" iri="http://rdfh.ch/lists/0001/w13" { en "Workshop 13"; de "Werkstatt 13"; }
+        list-node "w14" iri="http://rdfh.ch/lists/0001/w14" { en "Workshop 14"; de "Werkstatt 14"; }
+        list-node "w15" iri="http://rdfh.ch/lists/0001/w15" { en "Workshop 15"; de "Werkstatt 15"; }
+        list-node "w16" iri="http://rdfh.ch/lists/0001/w16" { en "Workshop 16"; de "Werkstatt 16"; }
+        list-node "w17" iri="http://rdfh.ch/lists/0001/w17" { en "Workshop 17"; de "Werkstatt 17"; }
+        list-node "w18" iri="http://rdfh.ch/lists/0001/w18" { en "Workshop 18"; de "Werkstatt 18"; }
+    }
+
+    images class="Image" iiif-base="https://iiif.example.org/0001/" {
+        authorship "Unknown"
+        license "Public Domain"
+    }
+
+    class "Kite" iri="http://www.knora.org/ontology/0001/kites#Kite" image=#true {
+        id from="label"
+        property "name" iri="http://www.knora.org/ontology/0001/kites#hasName" type="text"
+        property "description" iri="http://www.knora.org/ontology/0001/kites#hasDescription" type="text"
+        property "year" iri="http://www.knora.org/ontology/0001/kites#hasYear" type="integer" max=1
+        property "span" iri="http://www.knora.org/ontology/0001/kites#hasSpan" type="integer" max=1
+        property "shape" iri="http://www.knora.org/ontology/0001/kites#hasShape" type="list-node" list="shape"
+        property "mark" iri="http://www.knora.org/ontology/0001/kites#hasMark" type="list-node" list="mark"
+        property "workshop" iri="http://www.knora.org/ontology/0001/kites#hasWorkshop" type="list-node" list="workshop"
+    }
+}

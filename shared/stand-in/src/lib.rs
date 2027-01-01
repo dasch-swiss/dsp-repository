@@ -1,14 +1,16 @@
 //! The reading side of the stand-in contract: where a project's data lies in a stand-in subtree,
-//! and the Ready token that says which of its generations is current.
+//! the names of the files the bridge and its readers agree on, the interim format versions a reader
+//! accepts, and the Ready token that says which of a project's generations is current.
 //!
 //! A subtree root holds `<root>/<shortcode>/`, and in it the Ready token [`TOKEN_FILE`] and one
 //! directory per generation. A reader reads the token, then reads only below the generation it
 //! names; a project without a token is unknown. Writing a generation or a token is the VRE
 //! bridge's, never this crate's.
 //!
-//! A symbolic link found where a project directory or a token belongs is refused; whatever is read
-//! below a generation's directory must be refused the same way by its reader. Nothing assumes more
-//! of the file system than that a rename within one directory is atomic: the subtrees may be NFS.
+//! A symbolic link found where a project directory or a token belongs is refused; a reader refuses
+//! one at or below a generation's directory the same way, through [`entry_kind`]. Nothing assumes
+//! more of the file system than that a rename within one directory is atomic: the subtrees may be
+//! NFS.
 //!
 //! [`ReadyTokenPoll`] is the poll each reader of a subtree runs to announce a project whose token
 //! appeared, changed or went; each reader runs its own over its own subtree, started by its first
@@ -34,6 +36,19 @@ pub const TOKEN_FILE: &str = ".ready";
 /// only through the token. Dot-named, so `is_file_name` never serves it. The bridge rewrites it
 /// through `<REPLACEMENT_RECORD_FILE>.tmp`.
 pub const REPLACEMENT_RECORD_FILE: &str = ".replaced";
+
+/// The Interim snapshot's file name in a `sync` generation.
+pub const SNAPSHOT_FILE: &str = "snapshot.nq";
+
+/// The rights record's file name in a `media` generation.
+pub const RIGHTS_RECORD_FILE: &str = "access-rights.json";
+
+/// The file manifest's file name in a DaTEI project's `media` generation.
+pub const FILE_MANIFEST: &str = "file-manifest.json";
+
+/// The interim format versions `sync-store` reads: the current one and, once there is one, the
+/// version before it.
+pub const READABLE_INTERIM_FORMAT_VERSIONS: &[u32] = &[1];
 
 /// The only token format version this crate parses and encodes.
 pub const TOKEN_VERSION: u32 = 1;
@@ -233,16 +248,9 @@ pub fn read_token(root: &Path, shortcode: &str) -> Result<Option<ReadyToken>, To
         return Ok(None);
     }
     let project = root.join(shortcode);
-    match file_type(&project)? {
-        None => return Ok(None),
-        Some(kind) if kind.is_dir() => {}
-        Some(_) => return Err(TokenError::Unreadable(io::ErrorKind::InvalidInput)),
-    }
     let token = project.join(TOKEN_FILE);
-    match file_type(&token)? {
-        None => return Ok(None),
-        Some(kind) if kind.is_file() => {}
-        Some(_) => return Err(TokenError::Unreadable(io::ErrorKind::InvalidInput)),
+    if !holds(&project, EntryKind::Directory)? || !holds(&token, EntryKind::File)? {
+        return Ok(None);
     }
     match read_capped(&token) {
         Ok(bytes) if bytes.len() as u64 > TOKEN_MAX_BYTES => Err(TokenError::Invalid(InvalidToken::Malformed(
@@ -262,18 +270,39 @@ fn read_capped(path: &Path) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// What `path` is, without following a symlink; `None` if nothing is there.
-fn file_type(path: &Path) -> Result<Option<fs::FileType>, TokenError> {
-    match fs::symlink_metadata(path) {
-        Ok(metadata) => Ok(Some(metadata.file_type())),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+/// What a path is, a symlink not followed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryKind {
+    Directory,
+    File,
+    /// A symlink, or neither a directory nor a regular file.
+    Other,
+}
+
+/// What `path` is, without following a symlink at it; an error, `NotFound`, if nothing is there.
+pub fn entry_kind(path: &Path) -> io::Result<EntryKind> {
+    let metadata = fs::symlink_metadata(path)?;
+    Ok(if metadata.is_dir() {
+        EntryKind::Directory
+    } else if metadata.is_file() {
+        EntryKind::File
+    } else {
+        EntryKind::Other
+    })
+}
+
+fn holds(path: &Path, expected: EntryKind) -> Result<bool, TokenError> {
+    match entry_kind(path) {
+        Ok(kind) if kind == expected => Ok(true),
+        Ok(_) => Err(TokenError::Unreadable(io::ErrorKind::InvalidInput)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(e) => Err(TokenError::Unreadable(e.kind())),
     }
 }
 
 /// The directory of `shortcode`'s `generation` in the subtree at `root`, or `None` if `shortcode`
 /// fails `is_shortcode`. Neither its existence nor its kind is checked: a reader refuses a
-/// symlink at it and below it itself.
+/// symlink at it and below it itself, through [`entry_kind`].
 #[must_use]
 pub fn generation_dir(root: &Path, shortcode: &str, generation: &Generation) -> Option<PathBuf> {
     is_shortcode(shortcode).then(|| root.join(shortcode).join(generation.as_str()))
@@ -306,7 +335,7 @@ pub fn known_projects(root: &Path) -> io::Result<Vec<String>> {
         if !is_dir {
             continue;
         }
-        let holds_token = fs::symlink_metadata(entry.path().join(TOKEN_FILE)).is_ok_and(|m| m.is_file());
+        let holds_token = entry_kind(&entry.path().join(TOKEN_FILE)).is_ok_and(|kind| kind == EntryKind::File);
         if holds_token {
             known.push(name);
         }

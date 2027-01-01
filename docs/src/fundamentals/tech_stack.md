@@ -7,7 +7,7 @@
 | **Rust** (Edition 2021) | Primary development language |
 | **Axum** | HTTP web framework (native routing, `ServeDir` for static assets) |
 | **Maud** | Compile-time HTML templating (`maud::html!` → `Markup`) for server-side rendering |
-| **Datastar** | SSE-based interactivity for DPE (~14KB JS, no WASM) |
+| **Datastar** | SSE-based interactivity for every surface with a screen (~14KB JS, no WASM); see [Building with Datastar](../datastar.md) |
 | **Tailwind CSS v4** | Utility-first CSS framework |
 | **Tokio** | Async runtime |
 | **figment** | Layered configuration (defaults → TOML → env vars) |

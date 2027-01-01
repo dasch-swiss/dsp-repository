@@ -4,7 +4,7 @@ expression: text
 ---
 Trigger and download a project dump (a server-produced bagit-zip archive).
 
-Connects to the DSP server, triggers a server-side dump of the specified project, polls until the dump is ready, and downloads the resulting bagit-zip archive to a local file. Binary assets (images, audio, video, etc.) are included by default; pass `--skip-assets` to download only the structured RDF data.
+Connects to the DSP server, triggers a server-side dump of the specified project, polls until the dump is ready, and downloads the resulting bagit-zip archive to a local file. Binary assets (images, audio, video, etc.) are included by default; pass `--skip-assets` to download only the structured RDF data. Admin data, which is personal data, is left out unless `--include-admin` is given.
 
 **Requires a system-administrator token.** Obtain one via `dsp auth login --server <server>` or set the `DSP_TOKEN` environment variable.
 
@@ -30,6 +30,9 @@ Options:
       --skip-assets
           Skip binary assets (images, audio, video, etc.); download only the project's structured RDF data. Assets are included by default
 
+      --include-admin
+          Include the project's admin data: the project record, its groups and permissions, and its users with their names, email addresses and password hashes. This is personal data: only ask for it to import the dump into another DSP server, which needs it. Requires a system administrator. A server that does not support this choice always includes admin data; without this flag, the command then warns
+
   -o, --output <OUTPUT>
           Write the dump to this path instead of the default `./<shortcode>-<timestamp>.zip`
 
@@ -45,13 +48,13 @@ Options:
           [default: 3600]
 
       --replace
-          Discard this project's existing dump and create a fresh one. If the server's single dump slot is held by a **different** project, this refuses unless `--discard-other-project` is also given
+          Create a fresh dump instead of downloading an existing one. The server replaces the administrators' previous dump of the same kind once the new one has completed; a dump that a service created stays. A server that holds only one dump at a time cannot do that: there, this project's existing dump is discarded first, and a dump of a **different** project makes this refuse unless `--discard-other-project` is also given
 
       --delete
-          Remove this project's dump without downloading. If the slot is held by a different project, this is a no-op (it never removes another project's dump)
+          Remove all finished dumps of this project without downloading, including those that a service created. Never removes another project's dump
 
       --discard-other-project
-          Only valid with `--replace`. The DSP-API holds one dump server-wide; if the slot is held by a **different** project, also discard *that* project's dump to make room. Without this, `--replace` refuses when the slot belongs to another project. (Distinct from `--force`, which only governs overwriting the local output file.)
+          Only valid with `--replace`, and only has an effect on a server that holds one dump at a time: if that is the dump of a **different** project, also discard *that* project's dump to make room. A server that holds several dumps needs no room made, and no other project's dump is ever deleted there. (Distinct from `--force`, which only governs overwriting the local output file.)
 
       --format <FORMAT>
           Output format (default: prose)
@@ -83,4 +86,4 @@ Options:
   -h, --help
           Print help (see a summary with '-h')
 
-Columns (--columns): path  (--delete mode: deleted)
+Columns (--columns): path, includes_admin  (--delete mode: deleted)

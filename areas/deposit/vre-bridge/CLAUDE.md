@@ -10,13 +10,13 @@ Seven crates, each in its own directory.
 
 | Crate | Directory | Role | Holds |
 |---|---|---|---|
-| `vre-bridge-lift` | `lift/` | `lift` | the lift (`lift`, `Lifted`, `LiftError`, `Violation`, `SelectedFiles`): the selection, the selected file values, the public guard and dsp-incubator's `dao-lift` `snapshot` as a library; `FORMAT.md`; the format and transformation versions |
+| `vre-bridge-lift` | `lift/` | `lift` | the lift (`lift`, `Lifted`, `LiftError`, `Violation`, `SelectedFiles`): the selection, the selected file values, the public guard and dsp-incubator's `dao-lift` `snapshot` as a library; what is left out and its count (`LeftOut`); `FORMAT.md`; the format and transformation versions |
 | `vre-bridge-core` | `core/` | `core` | settings (`RawSettings`, `Settings::parse`), the allowlist and server ids, the allowlist's overrides and their rules (`Delta`, `Allowlist::apply`, `Overrides`), refresh decisions (`decide`), the shipped-input digest (`inputs_digest`), DaTEI's file mapping and file manifest (`FileMapping`, `plan_files`, `manifest_bytes`), outcomes and their exit status |
-| `vre-bridge-store` | `store/` | `store` | the subtrees: generations, Ready tokens, the replacement record (`record.rs`), recovery, cleanup, the lock; the history's SQLite file (`history`); a path's free space (`free_space`, `Space`: `statvfs` through `rustix`) |
+| `vre-bridge-store` | `store/` | `store` | the subtrees: generations, Ready tokens, the replacement record (`record.rs`), recovery, cleanup, the comparison with what is online (`holds_output`), the lock; the history's SQLite file (`history`); a path's free space (`free_space`, `Space`: `statvfs` through `rustix`) |
 | `vre-bridge-client` | `client/` | `client` | DSP-API with the service identity (`ServiceIdentity`, `Server`): project lookup, change check, export, the dump's download and private unpacking (`private_work_dir`, `unpack`), anonymous file downloads |
 | `vre-bridge-ports` | `ports/` | `ports` | what the bridge asks of identity: who is asking (`Principal`, `Group`, `Groups`, `Authenticator`), the names behind account ids (`Directory`), and the rights mapped from groups (`may_see_bridge`, `may_refresh`, `may_override`), the header's editor link (`has_editor_access`); `FakeAuthenticator` and `FakeDirectory` behind the `test-support` feature |
 | `vre-bridge-web` | `web/` | `web` | the bridge's pages as `fn(...) -> Markup` over `deposit-shell`'s `bridge_page` (`status::page`, `history::page`, `overrides::page`, `overrides::confirm`, `forbidden`, `not_found`), the drift banner (`overrides::banner`), the history's vocabulary (`history::What::phrase`), its navigation (`NAV`, `NAV_WITH_OVERRIDES`); no handler and no axum |
-| `vre-bridge-server` | `server/` | `server` | the `VreBridge` facade (`from_raw`, `start`, `operator_refresh`, `router`, `route_paths`, `every_route_path`, `inactive`), the bridge's routes and their `Staff` extractor (`web.rs`), the schedule and the nightly run, one refresh (`Refresher`) over the `Vre`, `Report` and `Clock` traits, a DaTEI project's mapped files |
+| `vre-bridge-server` | `server/` | `server` | the `VreBridge` facade (`from_raw`, `start`, `operator_refresh`, `router`, `route_paths`, `every_route_path`, `inactive`), the bridge's routes and their `Staff` extractor (`web.rs`), the schedule, the nightly run and the refresh at start, one refresh (`Refresher`) over the `Vre`, `Report` and `Clock` traits, a DaTEI project's mapped files |
 
 `vre-bridge-ports` depends on `std` alone: its role bans every `@crates//:` dependency (`check-capability-deps.sh`),
 and it may depend on no other ports crate, so it declares its own twins of `editor-ports`' `Groups`, `PortFuture` and
@@ -37,25 +37,26 @@ handler takes the `Staff` extractor: no session redirects to `/login?next=<path>
 non-`GET`), an account outside `staff` gets the 403 in the bridge's header, logged with `auth.subject` and
 `auth.groups`, never an address. Pages render in `deposit-shell`'s `bridge_page`, the bridge's own header and
 minimal footer, titled "<page> — DaSCH VRE Bridge". The status page reads the allowlisted projects' tokens
-(`Subtrees::token_status`), lists the two subtree roots (`Subtrees::pending_removal`) and reads the history's
+(`Subtrees::token_status`; after a skipped refresh at start also the outdated projects' shipped inputs), lists the two subtree roots (`Subtrees::pending_removal`) and reads the history's
 latest entries (below), each in `spawn_blocking`, and samples the free space of `sync` and `media` for the
 storage bar through `Active::sample_spaces`, as the sampler does; a `GET` takes no lock, writes nothing to disk
 and walks no generation.
 
 **The page refresh** (`page_refresh.rs`) goes through `refresh_guarded`, as every refresh does: it takes the
 lock without waiting, opens its history row with the member's account id, sets `Activity::Page` and spawns the
-refresh in a `withhold` task that is never aborted, so the `POST` answers 303 at once; every report it makes,
+refresh in a `withhold::spawn` task that is never aborted, so the `POST` answers 303 at once; every report it makes,
 `give_up`'s and the panic's included, carries `Trigger::Page` and that row's `EventKey`. A refusal (lock held, not
 allowlisted, `no_space`) starts nothing, writes one `refresh_refused` row and redirects with `?notice=`; a lock that
 cannot be taken (`Failed`) writes its failed `refresh` row and redirects with `?notice=failed`; the status page shows a
 known `notice` only, and its `project` only when it is a shortcode. `no_space`: before the lock, `lacks_space_for`
 samples `sync` and `media` through `Active::sample_spaces` and refuses when either's free space is below the
 ledger's size of the project's last write there (both together on one file system, `lacks_space`); no known size,
-or a location that cannot be read (logged), does not refuse. The refresh handler asks `may_refresh`
+or a location that cannot be read (logged), does not refuse. It only refuses early: every refresh compares the size
+of what it is about to write with a fresh sample before `Subtrees::begin` (`Refresher::check_space`, `no-space`). The refresh handler asks `may_refresh`
 itself, beside the `Staff` extractor's `may_see_bridge`.
 
 Sizes, the last write and the last outcome come from the ledger; what runs now from `Activity`
-(`activity.rs`), which the nightly run and the page refresh set once they hold the lock and which resets to idle
+(`activity.rs`), which the nightly run, the refresh at start and the page refresh set while they hold the lock and which resets to idle
 after the lock is released, on any return or panic, unless a later holder has set it since (each `Held` resets
 only its own); while it is not idle, no row has a Refresh button. An inactive bridge's page shows `Inactive::shown`, the variable and a fixed
 cause, never the logged reason's paths or errors.
@@ -90,19 +91,19 @@ tests and `deposit-server`'s `vre_bridge_test` read its private key too (`export
 `vre-bridge-server` is the only crate that links the other six. A refresh (`refresh.rs`) holds the lock its
 caller took and runs the steps in order: recovery of the project, its tokens and the decision, the project
 lookup, the change check, the export, the download into the private work directory, the export's deletion, the
-unpacking, the lift, a DaTEI project's mapped files, the generation in both subtrees, the report. Three traits
-keep it testable:
+unpacking, the lift, a DaTEI project's file mapping, on a Sunday the comparison with what is online, the mapped files'
+download, the free-space check, the generation in both subtrees, the report. Three traits keep it testable:
 
 - **`Vre`**: DSP-API, each call naming the allowlist entry's server; implemented for
   `BTreeMap<ServerId, vre_bridge_client::Server>`. The refresh's tests use that implementation against
-  `wiremock`; a fake `Vre` is for the nightly run's scheduling tests.
+  `wiremock`; a fake `Vre` is for the tests of the schedule and the refresh at start.
 - **`Report`**: where an outcome goes. `LogReport` writes the outcome line; `OtelReport` (below) writes it
   and records the metrics. A test records the reports. `refresh` never reports `Busy`; a caller that
   gives up on a busy slot reports `Failed(FailureReason::Busy)` (CONTEXT.md, **Busy**).
 - **`Clock`**: wall-clock time (`SystemClock`; `FakeClock` in tests). Poll intervals and time limits are
   `tokio::time`, so the refresh's tests run with real time and limits of a few hundred milliseconds: paused
   tokio time would fire them at once while a task waits on a socket or a blocking thread. The schedule and
-  the nightly run's retry waits go through the `Clock` (the wait for the lock is a plain one-second
+  the retry waits go through the `Clock` (the wait for the lock is a plain one-second
   `tokio::time::sleep`); their tests use a gated `FakeClock`, which reports each sleep and returns when the
   test releases it, over a fake `Vre` (`test_support.rs`).
 
@@ -118,7 +119,7 @@ token. It reads the file system and builds a client for every fully configured s
 key id and key file); one the allowlist does not use whose client cannot be built is logged at warning and dropped
 from `Settings::servers`, which `Active::configured_servers` lists by id and base URL alone. The binary calls it
 before serving, after installing the rustls provider. `start` returns at once; its task takes the lock without waiting and, if it gets it,
-sweeps the leftover dump directories and recovers every allowlisted project, then runs the schedule; beside it,
+sweeps the leftover dump directories and recovers every allowlisted project, then spawns the refresh at start and runs the schedule; beside it,
 `start` spawns the free-space sampler and the expiry pass (`expiry.rs`, under **Rules**).
 `inactive` is the bridge `deposit-server` serves when building one did not finish; like an inactive `from_raw`,
 it reports `vre_bridge.active` at `0` on the meter it is given.
@@ -160,12 +161,24 @@ one `deposit-server` instance per history file: a second live one would close th
 `interrupted`. Rows never carry an address; the nightly run deletes the rows older than 30 days as well, and an
 inactive bridge's `start` does, by the system clock. The pages' reads (`History::recent`, `page`, `projects`)
 take `now`, the bridge's clock or the system's, and leave out the rows older than `RETENTION` that no prune has
-deleted yet.
+deleted yet. Beside the events, the table `left_out` holds one row per project with the counts of its last exported
+generation, not bound to the 30 days and deleted when the project is withdrawn or empty. An empty project's counts
+come from its empty record, so the page shows them without a history.
 
-**Panics** (`withhold.rs`): a panic's payload may quote the data a refresh handles. `spawn_blocking` runs every
-closure inside `withheld`, and every task this crate spawns (start, the free-space sampler, the expiry pass, each nightly run,
-each refresh) is wrapped in `withhold`; `deposit-server`'s panic hook logs no payload while `panic_payload_withheld()` is true. A new
-`tokio::spawn` here wraps its future in `withhold`.
+**The records beside the lock file** are `<LOCK_FILE>.nightly`, `<LOCK_FILE>.start` and, per project with nothing public,
+`<LOCK_FILE>.empty.<SHORTCODE>` (`EmptyRecords` in `vre-bridge-store`, `EmptyRecord` in `vre-bridge-core`): what its tokens
+would say, and the two counts. All are written under the lock, never into a subtree. The tokens are withdrawn, `sync`
+first, before the empty record is written, and the record is deleted before a new generation is committed; one that
+cannot be deleted fails the refresh (`Failed(Store)`) and nothing is published. `withdraw` always tries both tokens and
+returns the first error; a lone token forces an export at the next start or nightly run. `decide` reads the record only
+when both tokens are missing, and one that cannot be read counts as none, so a crash at any point costs at most one
+export.
+
+**Panics** (`withhold.rs`): a panic's payload may quote the data a refresh handles, so every task and blocking
+closure this crate spawns goes through `withhold::spawn` or `withhold::spawn_blocking`, and `deposit-server`'s panic
+hook logs no payload while `panic_payload_withheld()` is true. `just check` fails for any other spawn outside tests:
+clippy's `disallowed_methods` and `disallowed_types`, denied in `server/src/lib.rs`, over the lists in `bazel/clippy.toml`. A tokio update
+that adds a way to spawn adds it to those lists.
 
 **The schedule** (`schedule.rs`) runs the next `NIGHTLY_AT` in `TIME_ZONE` strictly after now: a local time
 that occurs twice takes its first occurrence, one in a gap moves forward 15 minutes at a time until it
@@ -201,21 +214,47 @@ reads the environment's allowlist and no override.
 4. Sweep the `vre-bridge-dump-*` directories in `WORK_DIR`.
 5. Recover every allowlisted project.
 6. Remove the projects no longer allowlisted (nothing for an empty allowlist): each withdrawn one is reported
-   as outcome `removed`, at warning level; a directory noted in 3 that still has no token is deleted.
-7. Refresh each allowlisted project in order; a project's failure does not stop the others. A busy dump slot
+   as outcome `removed`, at warning level; a directory noted in 3 that still has no token is deleted,
+   and so are the empty records of projects off the allowlist.
+7. Refresh each allowlisted project in order, on a Sunday (`nightly_demand`, by the run's local date) with
+   `Demand::IfOutputDiffers`, the weekly full export, else with `Demand::IfChanged`; a project's failure does not stop the others. A busy dump slot
    queues the project with a not-before time `DUMP_RETRY_SECS` later; the run sleeps until the earliest is
    due, retries those due, and gives up after `DUMP_RETRIES` retries with `Failed(Busy)`.
 
-The lock is held to the run's end, retry waits included, so an operator's refresh meanwhile exits `75`, and a page
+**The weekly full export**: `decide` answers `CompareOutput` for matching tokens. The refresh then asks the change
+check for T alone, exports, lifts and resolves the file mapping, and `Subtrees::holds_output` compares the snapshot
+and the file manifest with the online generation before any mapped file is downloaded; equal is `Unchanged`. The
+comparison relies on the lift giving the same bytes for the same data in any line order, which
+`a_pinned_dump_with_its_lines_in_another_order_lifts_to_the_same_bytes` holds for the pinned dump.
+
+**The refresh at start** (`start_refresh.rs`) is a task beside the schedule, never a step before it. It waits for
+the lock as the nightly run does (`lock_waiting`), then takes the effective allowlist and asks
+`Refresher::is_outdated` for each project: `decide` with `Demand::IfChanged`, so the rule exists once, where a
+forced decision or anything that cannot be read counts as outdated. Those alone go through `refresh_all`, the nightly
+run's loop with its retries, with `Trigger::Start`; it sets `Activity::Start` only when there is one. It neither
+reads nor writes the nightly-run record, sweeps or removes nothing, and writes no history row of its own. Before its
+first refresh it raises the start record (`<LOCK_FILE>.start`, `Lock::record_start`) and deletes it when it ends or
+finds nothing to refresh: a refresh killed for memory ends the whole process, and without the count each start would
+run into it again. At `CUT_SHORT_LIMIT` (3) one run is skipped, the record deleted and the outdated projects kept in
+memory (`Active::skipped_at_start`) for the status page's warning. The page compares their tokens with the running bridge
+(`Active::outdated_since_skip`, `Refresher::published_matches`), again through `decide` but without recovery, so a refresh
+in any process ends the warning; a project found matching is forgotten, one off the allowlist only not named. `Active::apply` asks too, before an
+override can end a match, so a moved project is not named for the skip. The
+outdated projects are rotated by that count, so a project that ends each run is not always first.
+
+A run's lock is held to its end, retry waits included, so an operator's refresh meanwhile exits `75`, and a page
 refresh is refused with the `lock_held` notice, for up to the retries' length. **The operator's refresh** (`operator_refresh`) takes the lock without waiting:
 `64` (`EXIT_UNUSABLE`) for an inactive bridge or a project not on the allowlist, `75` (`EXIT_LOCKED`) for a
 held lock, else one forced refresh and the outcome's exit status; a busy slot fails it at once. Every refresh,
-the nightly run's, the operator's and the page's, runs in a spawned task that is awaited and never aborted, since a dropped
+whatever started it, runs in a spawned task that is awaited and never aborted, since a dropped
 refresh would release the lock while a blocking write goes on; a refresh that panics is reported as
 `Failed(Internal)` and the run goes on.
 
 ## Rules
 
+- **What the bridge and its readers must agree on is defined in `shared-stand-in`**: the names of the snapshot, the
+  rights record and the file manifest, the interim format versions readers accept, and `entry_kind`, the check that
+  refuses symlinks. Neither the bridge nor a reader defines one of them itself.
 - **Only `vre-bridge-store` writes the subtrees.** No other crate, in the bridge or outside it, creates, replaces or
   removes anything below the `sync` and `media` output locations; a new write path is a function of
   `vre-bridge-store`.
@@ -239,20 +278,31 @@ refresh would release the lock while a blocking write goes on; a refresh that pa
 - **`lift/FORMAT.md` is normative.** Where the code and `FORMAT.md` disagree, the code is wrong. An output change
   updates `FORMAT.md` and adds a §16 line; sections are never renumbered (`format_doc_tests.rs` checks both).
 - **The guard sees every resource and value that is written.** `lift` reads the dump (`snapshot::Read`), selects
-  (`selection.rs`), checks the selection (`guard.rs`), then builds from that same `Selection` with the guard's
-  `Rights`; nothing in the snapshot code re-derives what is current, and a subject without rights from the guard is
+  (`selection.rs`), checks the selection (`guard.rs`), then builds from that same `Selection`, without what is
+  left out, with the guard's `Rights`; nothing in the snapshot code re-derives what is current, and a subject without rights from the guard is
   `LiftError::Internal`, never public. List nodes are outside the selection: they carry no permissions and no
-  rights (`FORMAT.md` §11). The guard refuses on any violation and fails closed: a missing or unreadable
-  `knora-base:hasPermissions` refuses, and only `knora-admin:UnknownUser` counts.
-- **A bad dump is an error, not a panic.** A refused project is `LiftError::Refused`, a dump that breaks the format
-  `LiftError::ClosedWorld`, each listing every case; production code calls no `expect`, `unwrap`, `panic!` or
+  rights (`FORMAT.md` §11). What the anonymous user may not view is left out, with what depends on it
+  (`dependents.rs`) and the links to it in formatted text (`links.rs`); names, ids and addresses in running text are not
+  searched for. The guard fails closed: a missing or unreadable `knora-base:hasPermissions` refuses the project, and only
+  `knora-admin:UnknownUser` counts.
+- **A bad dump is an error, not a panic.** Permissions that cannot be read are `LiftError::Refused`, a dump that breaks
+  the format `LiftError::ClosedWorld`, each listing every case. `LiftError::NothingPublic` is neither: every permission
+  was read and every resource is left out, and the refresh takes the project offline as `Outcome::Empty`. Production code calls no `expect`, `unwrap`, `panic!` or
   `unreachable!` (denied in `lift/src/lib.rs`). `lift` blocks and holds the whole dump in memory: an async caller
   runs it in `spawn_blocking`.
-- **`TRANSFORMATION_VERSION` rises with any change to the bytes `lift` writes for the same dump**, in the commit that
-  changes them; `the_rich_fixture_lifts_to_the_pinned_golden_bytes` fails until `lift/testdata/golden.nq` is
-  replaced, so the change is noticed.
+- **`TRANSFORMATION_VERSION` rises with any change to the snapshot, the file manifest or the rights record the bridge
+  writes for the same input**, in the commit that changes them. Pinned cases hold it: each
+  `<crate>/testdata/pinned/<case>/` holds an input and its expected output as files (`lift`: a dump and `golden.nq`;
+  `core`: a file mapping with its project and `file-manifest.json`; `store`: the rights record, which has no input). A
+  test in each crate fails when the output differs, and `just check-transformation-version` (run by `just check`)
+  fails when a case that exists at the merge base with `origin/main` was changed, added to, renamed or removed and
+  the version is not higher than both there and at `origin/main`'s tip, since two parallel branches may not both take
+  the next number; with nothing to compare with, it fails in CI and warns elsewhere. New test data is a new case directory and
+  needs no new version. A change that no pinned case shows is left to review: add a case that shows it.
 - **`INTERIM_FORMAT_VERSION` rises when a reader would read a snapshot differently** (`FORMAT.md` §0). Raising it to
-  n needs an `access-server` release whose `sync-store` reads versions n-1 and n first.
+  n needs an `access-server` release whose `sync-store` reads versions n-1 and n first
+  (`READABLE_INTERIM_FORMAT_VERSIONS` in `shared-stand-in`); a test in `vre-bridge-core` fails while the list lacks n.
+  That a change needs it is left to review: no check compares it with `main`'s.
 - **`LiftError` goes to the log only.** Its text names paths, graph IRIs and resource and value IRIs of the dump; a
   closed-world violation of a label names the label's text.
 - **`ClientError` carries no secret and no data.** No token, key, URL or response body reaches its text: a
@@ -277,9 +327,12 @@ refresh would release the lock while a blocking write goes on; a refresh that pa
   the work directory's removal run in `spawn_blocking` with owned arguments; no `GenerationWriter` is held
   across an `.await`. A panic there ends the refresh as `Failed(Internal)`; its payload is not logged.
 - **Once an export id is known, the export is deleted on every path**, the outcome unchanged; a running export
-  is waited for once more. A refused or failed refresh leaves the tokens as they were.
+  is waited for once more. A refused or failed refresh leaves the tokens as they were; one that finds nothing
+  public removes them.
 - **A refresh logs no value of the dump.** A guard violation is logged as its IRI, class and reason (the first
-  50, then the total), a closed-world refusal as its rules and counts, a load error as its kind and line;
+  50, then the total), a closed-world refusal as its rules and counts, a load error as its kind and line,
+  what is left out as two counts, never as IRIs, except a left-out item that a file mapping names; `refresh ended` with
+  outcome `empty` is a warning when the project goes offline and info when it was empty before;
   `LiftError`'s text is logged only for `Dump` and `Internal`, which name no literal.
 - **`unpack` reads the zip by name only.** It checks every central-directory entry before writing anything (an
   absolute path, `..`, a symlink or two entries of one name fail the dump) and never calls `ZipArchive::extract`;
@@ -287,12 +340,14 @@ refresh would release the lock while a blocking write goes on; a refresh that pa
   `EDITOR_VRE_BRIDGE_MAX_DUMP_BYTES` and `EDITOR_VRE_BRIDGE_MAX_UNPACKED_BYTES` (`ClientError::TooLarge`).
 
 - **A file mapped by `iri` must be in the guarded selection.** The lift returns the selected files (`Lifted::files`):
-  the current file values of each resource the snapshot holds, taken from the same `Selection` the guard
-  checked. The refresh resolves a file mapping's IRIs against them alone and reads nothing else of the dump; a
+  the current file values of each resource the snapshot holds, without the left-out ones, taken from the same
+  `Selection` the guard checked. The refresh resolves a file mapping's IRIs against them alone and reads nothing else of the dump; a
   file mapped by `input` is checked against the shipped inputs' names only (`plan_files`).
 - **A file is downloaded only below the server's configured bases.** `Server::download_file` refuses any other
   URL or scheme, and a URL with credentials, a query, a fragment or an encoded separator, before a request, follows no redirect, stops at
-  `EDITOR_VRE_BRIDGE_MAX_FILE_BYTES` and deletes what it wrote on failure. Every download lands in the private
+  the cap it is given and deletes what it wrote on failure. That cap is the smaller of `EDITOR_VRE_BRIDGE_MAX_FILE_BYTES`
+  and what is left of `EDITOR_VRE_BRIDGE_MAX_PROJECT_FILES_BYTES` (`files-too-large`);
+  `EDITOR_VRE_BRIDGE_PROJECT_FILES_TIMEOUT_SECS` bounds all of a project's downloads together (`timeout`). Every download lands in the private
   work directory before the generation is begun; only `GenerationWriter::copy_file` takes it into `media`.
 
 ## Checking the lift on a real dump

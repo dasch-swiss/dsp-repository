@@ -2115,10 +2115,11 @@ fn check_search_bar_data_into_raw(raw: &RawConfig, data: &dyn ProjectFacts, repo
     }
 }
 
-/// Query keys the host reads from the request query string for its own
-/// purposes (theme/appearance overrides, i18n, pagination, sort, membership
-/// index, DataStar's own reserved key, resets, the search box's own `?q=`
-/// reader, and the record viewer's thumb-strip fold state `?strip=` —
+/// The names a facet property cannot have: the properties of the browse form that the page's
+/// scripts read (`docs/src/cpe/component-library.md`, *The Browse Form*), and the query keys the
+/// host reads from the request query string for its own purposes (theme/appearance overrides, i18n,
+/// pagination, sort, membership index, DataStar's own reserved key, resets, the search box's own
+/// `?q=` reader, and the record viewer's thumb-strip fold state `?strip=` —
 /// reserved so a project could never author a colliding
 /// property name, …). Facet values are read back at request time via the facet's
 /// `property` name used *as* a query key (see the host's facet-narrowing
@@ -2135,17 +2136,48 @@ fn check_search_bar_data_into_raw(raw: &RawConfig, data: &dyn ProjectFacts, repo
 /// knowledge deliberately.
 const RESERVED_FACET_PROPERTIES: &[&str] = &[
     "accent",
+    "addEventListener",
     "appearance",
+    "attributes",
     "background",
+    "checkValidity",
+    "childNodes",
+    "closest",
+    "dataset",
     "datastar",
+    "dispatchEvent",
+    "elements",
+    "firstChild",
+    "getAttribute",
+    "hasAttribute",
+    "id",
     "img",
+    "insertBefore",
+    "isConnected",
+    "isEqualNode",
     "lang",
+    "matches",
     "member",
+    "moveBefore",
+    "namespaceURI",
+    "nextSibling",
+    "noValidate",
+    "nodeType",
     "page",
+    "parentElement",
+    "parentNode",
     "q",
+    "querySelectorAll",
+    "removeAttribute",
+    "removeChild",
+    "removeEventListener",
+    "reportValidity",
     "reset",
+    "setAttribute",
     "sort",
     "strip",
+    "submit",
+    "tagName",
     "typeface",
     "view",
 ];
@@ -2179,9 +2211,10 @@ fn check_single_facet(
                 page: page_route.to_owned(),
             },
             message: format!(
-                "facet-panel on page '{page_route}': facet property '{}' collides with a \
-                 reserved query key the engine reads at runtime — rename the property; \
-                 reserved keys are: {}",
+                "facet-panel on page '{page_route}': facet property '{}' has a reserved name: \
+                 the engine reads it as a query key, or the page's scripts read it as a \
+                 property of the browse form, which a checkbox of that name hides — rename \
+                 the property; reserved names are: {}",
                 facet.property,
                 RESERVED_FACET_PROPERTIES.join(", ")
             ),
@@ -4510,18 +4543,6 @@ fn check_and_lower_pages(
             report,
         );
 
-        // DuplicateSingletonComponent — the engine assumes at most one
-        // `resource-detail` (fixed record-viewer id `record-figure`), at
-        // most one `facet-panel` (`_facets` fragment handler assumes exactly
-        // one panel per page), at most one `resource-list` (the surf-head's
-        // result count is a fixed `id="browse-count"`), and at most one
-        // `search-bar` (its input is a fixed `id="q"`) per page. A second
-        // instance of any of these would collide on that fixed id/handler at
-        // render time, so this is a boot hard-fail. Checked regardless of
-        // whether a `resource-list` declares an `id` at all — `id` is
-        // optional and orthogonal to this count (contrast with
-        // `DuplicateResourceListId`, which only fires when two *declared*
-        // ids collide).
         for (component_name, count) in [
             (
                 "resource-detail",

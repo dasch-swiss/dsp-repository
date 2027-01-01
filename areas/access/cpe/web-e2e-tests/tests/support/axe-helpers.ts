@@ -1,6 +1,9 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
 import type { Result } from "axe-core";
+import { expect } from "./test";
 
-export function formatViolations(violations: Result[]): string {
+function formatViolations(violations: Result[]): string {
   return violations
     .map((v, i) => {
       const nodes = v.nodes
@@ -18,4 +21,17 @@ export function formatViolations(violations: Result[]): string {
       );
     })
     .join("\n\n");
+}
+
+/** WCAG 2.1 Level AA, which EU Directive 2019/882 (EAA) requires via EN 301 549. */
+export async function expectNoViolations(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+
+  const count = results.violations.length;
+  expect(
+    count,
+    `${count} accessibility violation(s) found:\n\n${formatViolations(results.violations)}`,
+  ).toBe(0);
 }

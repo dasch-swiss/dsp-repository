@@ -254,18 +254,6 @@ pub fn render_not_found_breadcrumb(
     }
 }
 
-/// Derive the crumb line's own stable element id from the share control's
-/// id (the whole crumb line, not just the control
-/// anchor, is a second DataStar patch target inside the `_facets`/`_sort`/
-/// `_search` fragment responses, since both the composed href
-/// AND the state-bearing accessible name can change on a refinement).
-///
-/// Mirrors `share.id`'s `share-<region>` shape with a `crumb-` prefix, so
-/// both ids derive from the same region key (project id or list id)
-/// without threading a second id parameter through every crumb-line
-/// variant fn. `dsp-incubator cpe/bin/src/router.rs`'s fragment handlers call this directly
-/// (never hardcode a `"crumb-…"` string literal) to compute the same
-/// `PatchElements` selector the full-page render already emits.
 pub fn crumb_element_id(share_id: &str) -> String {
     format!("crumb-{}", share_id.strip_prefix("share-").unwrap_or(share_id))
 }
@@ -308,11 +296,6 @@ fn cpe_crumb(site_href: &str) -> CrumbLink<'_> {
 /// `div.crumb-actions` is the framed action block at the row's right edge:
 /// its first row, `div.crumb-actions__row`, holds Copy link, and the
 /// dataset panel row (`data`) goes under it inside the same frame.
-///
-/// The `nav.breadcrumb` root carries its own stable `id` ([`crumb_element_id`])
-/// so a refinement fragment response can target the
-/// whole crumb line — not just the share control's own `<a>` — with a
-/// `datastar-patch-elements` event.
 fn render_crumb_row(
     links: &[CrumbLink<'_>],
     current: &str,

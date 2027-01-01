@@ -1,9 +1,9 @@
-//! The public guard: whether the anonymous user may view every selected resource
-//! and value, decided from each one's own `kb:hasPermissions` in the data graph.
+//! The public guard: whether the anonymous user may fully view each selected
+//! resource and value, decided from its own `kb:hasPermissions` in the data graph.
 //! It fails closed: a missing or unreadable permission is a violation, and only a
 //! grant naming `knora-admin:UnknownUser` counts.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use oxigraph::model::Term;
@@ -57,13 +57,9 @@ pub enum SubjectKind {
     Value,
 }
 
-/// Why the anonymous user may not view a subject.
+/// Why it cannot be told whether the anonymous user may view a subject.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Problem {
-    /// No grant to `knora-admin:UnknownUser`.
-    NotViewable,
-    /// Restricted view on anything but a raster still image's file value.
-    RestrictedViewNotAllowed,
     /// No `kb:hasPermissions`.
     MissingPermissions,
     /// A `kb:hasPermissions` that is not one string of known tokens and groups.
@@ -73,15 +69,13 @@ pub enum Problem {
 impl Problem {
     fn as_str(self) -> &'static str {
         match self {
-            Problem::NotViewable => "not viewable by the anonymous user",
-            Problem::RestrictedViewNotAllowed => "restricted view on something other than a raster still image",
             Problem::MissingPermissions => "no knora-base:hasPermissions",
             Problem::MalformedPermissions => "malformed knora-base:hasPermissions",
         }
     }
 }
 
-/// One selected resource or value the anonymous user may not view. It names the
+/// One selected resource or value whose permissions cannot be read. It names the
 /// subject and its class, never its content or its permission literal.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Violation {
@@ -130,6 +124,11 @@ impl Rights {
         self.0.get(iri).copied()
     }
 
+    pub(crate) fn of_selected(mut self, selection: &Selection) -> Rights {
+        self.0.retain(|iri, _| selection.has_resource(iri) || selection.has_value(iri));
+        self
+    }
+
     /// Every selected subject public, as if the guard had passed them all: for the
     /// snapshot tests, whose fixtures carry no `kb:hasPermissions`.
     #[cfg(test)]
@@ -139,10 +138,16 @@ impl Rights {
     }
 }
 
-/// Check every selected resource and value: the rights of those that pass, and a
-/// violation for each that does not, sorted. The caller refuses on any violation.
-pub(crate) fn check(index: &Index, subjects: &Subjects, selection: &Selection) -> (Rights, Vec<Violation>) {
+#[derive(Debug)]
+pub(crate) struct Judgement {
+    pub(crate) rights: Rights,
+    pub(crate) hidden: BTreeSet<String>,
+    pub(crate) violations: Vec<Violation>,
+}
+
+pub(crate) fn check(index: &Index, subjects: &Subjects, selection: &Selection) -> Judgement {
     let mut rights = Rights(BTreeMap::new());
+    let mut hidden = BTreeSet::new();
     let mut violations = Vec::new();
     let selected = selection
         .resources()
@@ -164,8 +169,10 @@ pub(crate) fn check(index: &Index, subjects: &Subjects, selection: &Selection) -
                 rights.0.insert(iri.to_string(), AccessRights::RestrictedView);
                 continue;
             }
-            Ok(Some(_)) => Problem::RestrictedViewNotAllowed,
-            Ok(None) => Problem::NotViewable,
+            Ok(_) => {
+                hidden.insert(iri.to_string());
+                continue;
+            }
             Err(problem) => problem,
         };
         violations.push(Violation {
@@ -176,7 +183,7 @@ pub(crate) fn check(index: &Index, subjects: &Subjects, selection: &Selection) -
         });
     }
     violations.sort();
-    (rights, violations)
+    Judgement { rights, hidden, violations }
 }
 
 /// The best token the subject's one `kb:hasPermissions` grants the anonymous user.

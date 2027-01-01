@@ -169,10 +169,10 @@ Each of these is accepted for the two projects above. Where its end is known, it
   `project(shortcode)` pins one generation, so a Rebuild reads one refresh whole. No end is scheduled.
 - **Fragments as `text/html` responses**, with `datastar-selector` and `datastar-mode` headers, not server-sent
   events as ADR-0004 describes, for DaTEI's two fragment endpoints, the search popover
-  (`{base}/{shortcode}/search/popover`) and the unit list (`{base}/{shortcode}/{view}/units`). No end is
-  scheduled.
-- **No end-to-end suite with JavaScript on and off.** ADR-0004 asks for every surface's journeys with JavaScript
-  disabled as well as enabled. The deviation ends if ADR-0004 stops asking for that.
+  (`{base}/{shortcode}/search/popover`) and the unit list (`{base}/{shortcode}/{view}/units`). Ends with
+  DEV-8654.
+- **No end-to-end suite.** ADR-0004 asks every surface with a screen for a suite that runs its journeys in a
+  browser with JavaScript. DaTEI has none. No end is scheduled.
 
 ## Considered Options
 

@@ -10,14 +10,16 @@ use crate::RenderContext;
 pub const FILTER_FORM_ID: &str = "project-filters";
 
 /// The facet form: a "Filters" heading with the "Clear all" slot, the access-rights,
-/// status, type-of-data and data-language groups and the applied search as a hidden field.
+/// status, type-of-data and data-language groups. The search box is its field too, from outside
+/// the element (`project_search_input`).
 /// Its options are form fields, not links, so a crawler finds no URL per option. It has no
 /// `page` field, so a change starts at page 1. `autocomplete="off"` keeps a Back navigation
 /// from restoring stale boxes.
 ///
-/// Every change (and a submit) fetches `/dpe/projects/results` with the form's fields; the
-/// server patches the results and writes the address bar. `method="get"` and `action` name
-/// the page the fields describe, the URL the server writes.
+/// Every change fetches `/dpe/projects/results` with the form's fields; the server patches the
+/// results and writes the address bar. A submit, which only Enter makes, navigates to the page
+/// the fields describe. Datastar cancels the native submit while a request of the form
+/// is running, so the form submits itself.
 pub fn project_filters_content(query: &ProjectQuery, ctx: &RenderContext) -> Markup {
     let results = datastar::get("/dpe/projects/results").form();
     let access_rights = query.access_rights();
@@ -57,7 +59,6 @@ pub fn project_filters_content(query: &ProjectQuery, ctx: &RenderContext) -> Mar
             value: code,
         })
         .collect();
-    let search = query.search();
 
     html! {
         form
@@ -67,7 +68,7 @@ pub fn project_filters_content(query: &ProjectQuery, ctx: &RenderContext) -> Mar
             autocomplete="off"
             class="space-y-4"
             data-on:change=(results)
-            data-on:submit__prevent=(results)
+            data-on:submit__prevent="el.submit()"
         {
             div class="flex items-center justify-between pr-10 lg:pr-0" {
                 h4 id="project-filters-heading" class="dpe-title" { "Filters" }
@@ -110,9 +111,6 @@ pub fn project_filters_content(query: &ProjectQuery, ctx: &RenderContext) -> Mar
                     None,
                 )
             })
-            @if !search.is_empty() {
-                input type="hidden" name="search" value=(search);
-            }
         }
     }
 }
@@ -175,11 +173,11 @@ mod tests {
     }
 
     #[test]
-    fn fetches_the_results_fragment_on_change_and_submit() {
+    fn fetches_the_results_fragment_on_change_and_navigates_on_submit() {
         let out = render("");
         let action = "@get('/dpe/projects/results', {contentType: 'form'})";
         assert!(out.contains(&format!(r#"data-on:change="{action}""#)), "{out}");
-        assert!(out.contains(&format!(r#"data-on:submit__prevent="{action}""#)), "{out}");
+        assert!(out.contains(r#"data-on:submit__prevent="el.submit()""#), "{out}");
     }
 
     #[test]
@@ -226,12 +224,6 @@ mod tests {
             out.contains(&format!(r#"name="access_rights" value="{value}" checked"#)),
             "{out}"
         );
-    }
-
-    #[test]
-    fn carries_the_applied_search_only_when_set() {
-        assert!(!render("").contains(r#"name="search""#));
-        assert!(render("search=a+b").contains(r#"<input type="hidden" name="search" value="a b">"#));
     }
 
     #[test]

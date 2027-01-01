@@ -110,6 +110,35 @@ test.describe("paging through the reader", () => {
     await expect(page).toHaveURL(pageUrl(5));
   });
 
+  for (const { name, link } of [
+    {
+      name: "Next",
+      link: (page: Page) => pager(page).getByRole("link", { name: /Next/ }),
+    },
+    {
+      name: "a page in the picker",
+      link: (page: Page) =>
+        picker(page).locator('a[href$="page=melusine-6"]').first(),
+    },
+  ]) {
+    test(`a modified click on ${name} opens that page beside this one`, async ({
+      page,
+      context,
+    }) => {
+      await page.goto(pageUrl(5));
+      if (name !== "Next") await picker(page).locator("summary").click();
+
+      const [opened] = await Promise.all([
+        context.waitForEvent("page", { timeout: 5000 }),
+        link(page).click({ modifiers: ["ControlOrMeta"] }),
+      ]);
+
+      await expect(opened).toHaveURL(pageUrl(6));
+      await expect(reader(page, 5)).toBeVisible();
+      await expect(page).toHaveURL(pageUrl(5));
+    });
+  }
+
   test("Back and Forward keep the reader and the URL in step", async ({
     page,
   }) => {
@@ -286,6 +315,16 @@ test.describe("the page picker", () => {
     });
   }
 
+  async function openAndWaitForToggleEvent(page: Page) {
+    const toggled = await picker(page).evaluateHandle((el) => ({
+      done: new Promise<void>((resolve) => {
+        el.addEventListener("toggle", () => resolve(), { once: true });
+      }),
+    }));
+    await picker(page).locator("summary").click();
+    await toggled.evaluate(({ done }) => done);
+  }
+
   for (const [width, height] of [
     [900, 400],
     [1366, 650],
@@ -300,7 +339,7 @@ test.describe("the page picker", () => {
       await summary.evaluate((el) => {
         window.scrollBy(0, el.getBoundingClientRect().top - 120);
       });
-      await summary.click();
+      await openAndWaitForToggleEvent(page);
 
       const header = await page.locator(".shell__header").boundingBox();
       const panel = await picker(page).locator(".pk__panel").boundingBox();

@@ -1,0 +1,187 @@
+<http://rdfh.ch/0803/G1o07R1HFQDuvbCnPEdMTg> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Resource> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/G1o07R1HFQDuvbCnPEdMTg> <http://www.w3.org/2000/01/rdf-schema#label> "Seite mit Datei 5" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/G1o07R1HFQDuvbCnPEdMTg> <https://ontology.dasch.swiss/dao#accessRights> "public" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/G1o07R1HFQDuvbCnPEdMTg> <https://ontology.dasch.swiss/dao#dataClassification> "unclassified" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/G1o07R1HFQDuvbCnPEdMTg> <https://ontology.dasch.swiss/dao#isPartOf> <http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/G1o07R1HFQDuvbCnPEdMTg> <https://ontology.dasch.swiss/dao#sourceClass> <http://www.knora.org/ontology/0803/incunabula#Page> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/IFeBt5L8WhLXOZo6h2L6Pw> <http://www.knora.org/ontology/0803/incunabula#hasDescription> <urn:dsp:value:KKrLRLeIuLawBQ0prIEiOw> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/IFeBt5L8WhLXOZo6h2L6Pw> <http://www.knora.org/ontology/0803/incunabula#hasDescription> <urn:dsp:value:MH8Y0xxJWgH41UwzIx-a1g> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/IFeBt5L8WhLXOZo6h2L6Pw> <http://www.knora.org/ontology/0803/incunabula#hasDescription> <urn:dsp:value:c2MVmGI7M3TJ23KcFTyO-w> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/IFeBt5L8WhLXOZo6h2L6Pw> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Resource> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/IFeBt5L8WhLXOZo6h2L6Pw> <http://www.w3.org/2000/01/rdf-schema#label> "a1v" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/IFeBt5L8WhLXOZo6h2L6Pw> <https://ontology.dasch.swiss/dao#accessRights> "public" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/IFeBt5L8WhLXOZo6h2L6Pw> <https://ontology.dasch.swiss/dao#dataClassification> "unclassified" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/IFeBt5L8WhLXOZo6h2L6Pw> <https://ontology.dasch.swiss/dao#hasRepresentation> <urn:dsp:representation:kr2omiNi72D2xgBw2iIEfQ> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/IFeBt5L8WhLXOZo6h2L6Pw> <https://ontology.dasch.swiss/dao#isPartOf> <http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/IFeBt5L8WhLXOZo6h2L6Pw> <https://ontology.dasch.swiss/dao#seqnum> "2"^^<http://www.w3.org/2001/XMLSchema#integer> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/IFeBt5L8WhLXOZo6h2L6Pw> <https://ontology.dasch.swiss/dao#sourceClass> <http://www.knora.org/ontology/0803/incunabula#Page> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LVUfcrmikDZJTDjz47sOoQ> <http://www.knora.org/ontology/0803/incunabula#hasBandTypeL> <http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LVUfcrmikDZJTDjz47sOoQ> <http://www.knora.org/ontology/0803/incunabula#hasDate> <urn:dsp:value:9Ej-_TZ33_ZkNes-x_uzmw> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LVUfcrmikDZJTDjz47sOoQ> <http://www.knora.org/ontology/0803/incunabula#hasFlag> <urn:dsp:value:mx12JCZb2fkDVC3kxES8SQ> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LVUfcrmikDZJTDjz47sOoQ> <http://www.knora.org/ontology/0803/incunabula#hasNumber> <urn:dsp:value:BJjTD0wZjKngndzq4fxrpw> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LVUfcrmikDZJTDjz47sOoQ> <http://www.knora.org/ontology/0803/incunabula#hasShape> <urn:dsp:value:XovB9ddpbwG7sJHPx2KIrA> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LVUfcrmikDZJTDjz47sOoQ> <http://www.knora.org/ontology/0803/incunabula#hasTint> <urn:dsp:value:8kqpNhLerorBIOBhAb3ygQ> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LVUfcrmikDZJTDjz47sOoQ> <http://www.knora.org/ontology/0803/incunabula#hasType> <urn:dsp:value:Kgv3YdXGVk6ARCbOEdCWFw> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LVUfcrmikDZJTDjz47sOoQ> <http://www.knora.org/ontology/0803/incunabula#hasUrl> <urn:dsp:value:dh-TT-bYp9pCSnMn6JBxyw> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LVUfcrmikDZJTDjz47sOoQ> <http://www.knora.org/ontology/0803/incunabula#hasWeight> <urn:dsp:value:P4DtyJLLj90co8us4LlynA> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LVUfcrmikDZJTDjz47sOoQ> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Resource> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LVUfcrmikDZJTDjz47sOoQ> <http://www.w3.org/2000/01/rdf-schema#label> "a1r" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LVUfcrmikDZJTDjz47sOoQ> <https://ontology.dasch.swiss/dao#accessRights> "public" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LVUfcrmikDZJTDjz47sOoQ> <https://ontology.dasch.swiss/dao#dataClassification> "unclassified" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LVUfcrmikDZJTDjz47sOoQ> <https://ontology.dasch.swiss/dao#isPartOf> <http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LVUfcrmikDZJTDjz47sOoQ> <https://ontology.dasch.swiss/dao#sourceClass> <http://www.knora.org/ontology/0803/incunabula#Page> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LnZnLUPcKG_EFLFCk5A40Q> <http://www.knora.org/ontology/knora-base#hasGeometry> <urn:dsp:value:1G_FntfJQ_3JcEU4bP2wlA> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LnZnLUPcKG_EFLFCk5A40Q> <http://www.knora.org/ontology/knora-base#isRegionOf> <http://rdfh.ch/0803/IFeBt5L8WhLXOZo6h2L6Pw> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LnZnLUPcKG_EFLFCk5A40Q> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/oa#Annotation> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LnZnLUPcKG_EFLFCk5A40Q> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Resource> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LnZnLUPcKG_EFLFCk5A40Q> <http://www.w3.org/2000/01/rdf-schema#label> "Region ohne Kommentar" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LnZnLUPcKG_EFLFCk5A40Q> <http://www.w3.org/ns/oa#hasTarget> <http://rdfh.ch/0803/IFeBt5L8WhLXOZo6h2L6Pw> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LnZnLUPcKG_EFLFCk5A40Q> <http://www.w3.org/ns/oa#motivatedBy> <http://www.w3.org/ns/oa#highlighting> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LnZnLUPcKG_EFLFCk5A40Q> <https://ontology.dasch.swiss/dao#accessRights> "public" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LnZnLUPcKG_EFLFCk5A40Q> <https://ontology.dasch.swiss/dao#dataClassification> "unclassified" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/LnZnLUPcKG_EFLFCk5A40Q> <https://ontology.dasch.swiss/dao#sourceClass> <http://www.knora.org/ontology/knora-base#Region> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/M0NFDKrUs-rVYjai-m5bOQ> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Resource> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/M0NFDKrUs-rVYjai-m5bOQ> <http://www.w3.org/2000/01/rdf-schema#label> "Seite mit Datei 0" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/M0NFDKrUs-rVYjai-m5bOQ> <https://ontology.dasch.swiss/dao#accessRights> "public" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/M0NFDKrUs-rVYjai-m5bOQ> <https://ontology.dasch.swiss/dao#dataClassification> "unclassified" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/M0NFDKrUs-rVYjai-m5bOQ> <https://ontology.dasch.swiss/dao#isPartOf> <http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/M0NFDKrUs-rVYjai-m5bOQ> <https://ontology.dasch.swiss/dao#sourceClass> <http://www.knora.org/ontology/0803/incunabula#Page> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/Q8eET7G3bWeYFnX9hmXjbQ> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Resource> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/Q8eET7G3bWeYFnX9hmXjbQ> <http://www.w3.org/2000/01/rdf-schema#label> "Seite mit Datei 4" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/Q8eET7G3bWeYFnX9hmXjbQ> <https://ontology.dasch.swiss/dao#accessRights> "public" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/Q8eET7G3bWeYFnX9hmXjbQ> <https://ontology.dasch.swiss/dao#dataClassification> "unclassified" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/Q8eET7G3bWeYFnX9hmXjbQ> <https://ontology.dasch.swiss/dao#isPartOf> <http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/Q8eET7G3bWeYFnX9hmXjbQ> <https://ontology.dasch.swiss/dao#sourceClass> <http://www.knora.org/ontology/0803/incunabula#Page> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/XulU3SHq23KFkqCtxCdp8A> <http://www.knora.org/ontology/knora-base#hasColor> <urn:dsp:value:Mq0o34riI8Plux3t9KWBIg> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/XulU3SHq23KFkqCtxCdp8A> <http://www.knora.org/ontology/knora-base#hasComment> <urn:dsp:value:YrGpSKqlEIuBrTxVGicTPA> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/XulU3SHq23KFkqCtxCdp8A> <http://www.knora.org/ontology/knora-base#hasGeometry> <urn:dsp:value:Rt28GR6SxiIpjzPSEYoRcw> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/XulU3SHq23KFkqCtxCdp8A> <http://www.knora.org/ontology/knora-base#isRegionOf> <http://rdfh.ch/0803/IFeBt5L8WhLXOZo6h2L6Pw> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/XulU3SHq23KFkqCtxCdp8A> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/oa#Annotation> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/XulU3SHq23KFkqCtxCdp8A> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Resource> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/XulU3SHq23KFkqCtxCdp8A> <http://www.w3.org/2000/01/rdf-schema#label> "Region auf zwei Seiten" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/XulU3SHq23KFkqCtxCdp8A> <http://www.w3.org/ns/oa#hasTarget> <http://rdfh.ch/0803/IFeBt5L8WhLXOZo6h2L6Pw> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/XulU3SHq23KFkqCtxCdp8A> <http://www.w3.org/ns/oa#motivatedBy> <http://www.w3.org/ns/oa#commenting> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/XulU3SHq23KFkqCtxCdp8A> <https://ontology.dasch.swiss/dao#accessRights> "public" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/XulU3SHq23KFkqCtxCdp8A> <https://ontology.dasch.swiss/dao#dataClassification> "unclassified" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/XulU3SHq23KFkqCtxCdp8A> <https://ontology.dasch.swiss/dao#sourceClass> <http://www.knora.org/ontology/knora-base#Region> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/a1b2c3d4e5e7> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Resource> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/a1b2c3d4e5e7> <http://www.w3.org/2000/01/rdf-schema#label> "Alte Kennung offen" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/a1b2c3d4e5e7> <https://ontology.dasch.swiss/dao#accessRights> "public" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/a1b2c3d4e5e7> <https://ontology.dasch.swiss/dao#dataClassification> "unclassified" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/a1b2c3d4e5e7> <https://ontology.dasch.swiss/dao#isPartOf> <http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/a1b2c3d4e5e7> <https://ontology.dasch.swiss/dao#sourceClass> <http://www.knora.org/ontology/0803/incunabula#Page> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/aJahFeKDYHwQHRHwaHX7VQ> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Resource> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/aJahFeKDYHwQHRHwaHX7VQ> <http://www.w3.org/2000/01/rdf-schema#label> "Seite mit Datei 2" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/aJahFeKDYHwQHRHwaHX7VQ> <https://ontology.dasch.swiss/dao#accessRights> "public" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/aJahFeKDYHwQHRHwaHX7VQ> <https://ontology.dasch.swiss/dao#dataClassification> "unclassified" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/aJahFeKDYHwQHRHwaHX7VQ> <https://ontology.dasch.swiss/dao#isPartOf> <http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/aJahFeKDYHwQHRHwaHX7VQ> <https://ontology.dasch.swiss/dao#sourceClass> <http://www.knora.org/ontology/0803/incunabula#Page> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/dnOdW4QxsePYKV4QbVIESA> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Resource> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/dnOdW4QxsePYKV4QbVIESA> <http://www.w3.org/2000/01/rdf-schema#label> "Seite mit Datei 1" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/dnOdW4QxsePYKV4QbVIESA> <https://ontology.dasch.swiss/dao#accessRights> "public" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/dnOdW4QxsePYKV4QbVIESA> <https://ontology.dasch.swiss/dao#dataClassification> "unclassified" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/dnOdW4QxsePYKV4QbVIESA> <https://ontology.dasch.swiss/dao#isPartOf> <http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/dnOdW4QxsePYKV4QbVIESA> <https://ontology.dasch.swiss/dao#sourceClass> <http://www.knora.org/ontology/0803/incunabula#Page> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/e0WlH1y0IjUwyAnE9UErEQ> <http://www.knora.org/ontology/knora-base#hasLinkTo> <http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/e0WlH1y0IjUwyAnE9UErEQ> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/ns/oa#Annotation> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/e0WlH1y0IjUwyAnE9UErEQ> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Resource> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/e0WlH1y0IjUwyAnE9UErEQ> <http://www.w3.org/2000/01/rdf-schema#label> "Verweis" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/e0WlH1y0IjUwyAnE9UErEQ> <http://www.w3.org/ns/oa#hasTarget> <http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/e0WlH1y0IjUwyAnE9UErEQ> <http://www.w3.org/ns/oa#motivatedBy> <http://www.w3.org/ns/oa#linking> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/e0WlH1y0IjUwyAnE9UErEQ> <https://ontology.dasch.swiss/dao#accessRights> "public" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/e0WlH1y0IjUwyAnE9UErEQ> <https://ontology.dasch.swiss/dao#dataClassification> "unclassified" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/e0WlH1y0IjUwyAnE9UErEQ> <https://ontology.dasch.swiss/dao#sourceClass> <http://www.knora.org/ontology/knora-base#LinkObj> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/kM-pupV0jQtSjotTxaK5yg> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Resource> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/kM-pupV0jQtSjotTxaK5yg> <http://www.w3.org/2000/01/rdf-schema#label> "Seite mit Datei 3" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/kM-pupV0jQtSjotTxaK5yg> <https://ontology.dasch.swiss/dao#accessRights> "public" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/kM-pupV0jQtSjotTxaK5yg> <https://ontology.dasch.swiss/dao#dataClassification> "unclassified" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/kM-pupV0jQtSjotTxaK5yg> <https://ontology.dasch.swiss/dao#isPartOf> <http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/kM-pupV0jQtSjotTxaK5yg> <https://ontology.dasch.swiss/dao#sourceClass> <http://www.knora.org/ontology/0803/incunabula#Page> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Resource> <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A> <http://www.w3.org/2000/01/rdf-schema#label> "Narrenschiff (Exemplar A)" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A> <https://ontology.dasch.swiss/dao#accessRights> "public" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A> <https://ontology.dasch.swiss/dao#dataClassification> "unclassified" <urn:dsp:project:0803> .
+<http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A> <https://ontology.dasch.swiss/dao#sourceClass> <http://www.knora.org/ontology/0803/incunabula#Book> <urn:dsp:project:0803> .
+<http://rdfh.ch/lists/0803/NODE> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2004/02/skos/core#Concept> <urn:dsp:project:0803> .
+<http://rdfh.ch/lists/0803/NODE> <http://www.w3.org/2004/02/skos/core#broader> <http://rdfh.ch/lists/0803/ROOT> <urn:dsp:project:0803> .
+<http://rdfh.ch/lists/0803/NODE> <http://www.w3.org/2004/02/skos/core#prefLabel> "Typ" <urn:dsp:project:0803> .
+<http://rdfh.ch/lists/0803/NODE> <https://ontology.dasch.swiss/dao#listNodePosition> "0"^^<http://www.w3.org/2001/XMLSchema#integer> <urn:dsp:project:0803> .
+<http://rdfh.ch/lists/0803/ROOT> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2004/02/skos/core#Concept> <urn:dsp:project:0803> .
+<http://rdfh.ch/lists/0803/ROOT> <http://www.w3.org/2004/02/skos/core#prefLabel> "Bandtypen" <urn:dsp:project:0803> .
+<urn:dsp:representation:kr2omiNi72D2xgBw2iIEfQ> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Representation> <urn:dsp:project:0803> .
+<urn:dsp:representation:kr2omiNi72D2xgBw2iIEfQ> <https://ontology.dasch.swiss/dao#accessRights> "restricted-view" <urn:dsp:project:0803> .
+<urn:dsp:representation:kr2omiNi72D2xgBw2iIEfQ> <https://ontology.dasch.swiss/dao#authorship> "Anna Muster" <urn:dsp:project:0803> .
+<urn:dsp:representation:kr2omiNi72D2xgBw2iIEfQ> <https://ontology.dasch.swiss/dao#authorship> "Bernd Beispiel" <urn:dsp:project:0803> .
+<urn:dsp:representation:kr2omiNi72D2xgBw2iIEfQ> <https://ontology.dasch.swiss/dao#copyrightHolder> "Bibliothek Basel" <urn:dsp:project:0803> .
+<urn:dsp:representation:kr2omiNi72D2xgBw2iIEfQ> <https://ontology.dasch.swiss/dao#dataClassification> "unclassified" <urn:dsp:project:0803> .
+<urn:dsp:representation:kr2omiNi72D2xgBw2iIEfQ> <https://ontology.dasch.swiss/dao#dimX> "640"^^<http://www.w3.org/2001/XMLSchema#integer> <urn:dsp:project:0803> .
+<urn:dsp:representation:kr2omiNi72D2xgBw2iIEfQ> <https://ontology.dasch.swiss/dao#dimY> "480"^^<http://www.w3.org/2001/XMLSchema#integer> <urn:dsp:project:0803> .
+<urn:dsp:representation:kr2omiNi72D2xgBw2iIEfQ> <https://ontology.dasch.swiss/dao#internalFilename> "PublicPageImage-0002-abcxyz.jp2" <urn:dsp:project:0803> .
+<urn:dsp:representation:kr2omiNi72D2xgBw2iIEfQ> <https://ontology.dasch.swiss/dao#representationType> <https://ontology.dasch.swiss/dao#StillImageRepresentation> <urn:dsp:project:0803> .
+<urn:dsp:value:1G_FntfJQ_3JcEU4bP2wlA> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Value> <urn:dsp:project:0803> .
+<urn:dsp:value:1G_FntfJQ_3JcEU4bP2wlA> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "{\"status\":\"active\",\"type\":\"rectangle\",\"original\":\"regionk\"}"^^<https://ontology.dasch.swiss/dao#geometry> <urn:dsp:project:0803> .
+<urn:dsp:value:1G_FntfJQ_3JcEU4bP2wlA> <https://ontology.dasch.swiss/dao#sourceProperty> <http://www.knora.org/ontology/knora-base#hasGeometry> <urn:dsp:project:0803> .
+<urn:dsp:value:1G_FntfJQ_3JcEU4bP2wlA> <https://ontology.dasch.swiss/dao#valueHasUUID> "1G_FntfJQ_3JcEU4bP2wlA" <urn:dsp:project:0803> .
+<urn:dsp:value:8kqpNhLerorBIOBhAb3ygQ> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Value> <urn:dsp:project:0803> .
+<urn:dsp:value:8kqpNhLerorBIOBhAb3ygQ> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "#00ff00"^^<https://ontology.dasch.swiss/dao#color> <urn:dsp:project:0803> .
+<urn:dsp:value:8kqpNhLerorBIOBhAb3ygQ> <https://ontology.dasch.swiss/dao#sourceProperty> <http://www.knora.org/ontology/0803/incunabula#hasTint> <urn:dsp:project:0803> .
+<urn:dsp:value:8kqpNhLerorBIOBhAb3ygQ> <https://ontology.dasch.swiss/dao#valueHasUUID> "8kqpNhLerorBIOBhAb3ygQ" <urn:dsp:project:0803> .
+<urn:dsp:value:9Ej-_TZ33_ZkNes-x_uzmw> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Value> <urn:dsp:project:0803> .
+<urn:dsp:value:9Ej-_TZ33_ZkNes-x_uzmw> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "GREGORIAN:1494-02-11 CE"^^<https://ontology.dasch.swiss/dao#date> <urn:dsp:project:0803> .
+<urn:dsp:value:9Ej-_TZ33_ZkNes-x_uzmw> <https://ontology.dasch.swiss/dao#dateCalendar> "GREGORIAN" <urn:dsp:project:0803> .
+<urn:dsp:value:9Ej-_TZ33_ZkNes-x_uzmw> <https://ontology.dasch.swiss/dao#dateEndJDN> "2266782"^^<http://www.w3.org/2001/XMLSchema#integer> <urn:dsp:project:0803> .
+<urn:dsp:value:9Ej-_TZ33_ZkNes-x_uzmw> <https://ontology.dasch.swiss/dao#dateEndPrecision> "DAY" <urn:dsp:project:0803> .
+<urn:dsp:value:9Ej-_TZ33_ZkNes-x_uzmw> <https://ontology.dasch.swiss/dao#dateStartJDN> "2266781"^^<http://www.w3.org/2001/XMLSchema#integer> <urn:dsp:project:0803> .
+<urn:dsp:value:9Ej-_TZ33_ZkNes-x_uzmw> <https://ontology.dasch.swiss/dao#dateStartPrecision> "DAY" <urn:dsp:project:0803> .
+<urn:dsp:value:9Ej-_TZ33_ZkNes-x_uzmw> <https://ontology.dasch.swiss/dao#sourceProperty> <http://www.knora.org/ontology/0803/incunabula#hasDate> <urn:dsp:project:0803> .
+<urn:dsp:value:9Ej-_TZ33_ZkNes-x_uzmw> <https://ontology.dasch.swiss/dao#valueHasUUID> "9Ej-_TZ33_ZkNes-x_uzmw" <urn:dsp:project:0803> .
+<urn:dsp:value:BJjTD0wZjKngndzq4fxrpw> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Value> <urn:dsp:project:0803> .
+<urn:dsp:value:BJjTD0wZjKngndzq4fxrpw> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "17"^^<http://www.w3.org/2001/XMLSchema#integer> <urn:dsp:project:0803> .
+<urn:dsp:value:BJjTD0wZjKngndzq4fxrpw> <https://ontology.dasch.swiss/dao#sourceProperty> <http://www.knora.org/ontology/0803/incunabula#hasNumber> <urn:dsp:project:0803> .
+<urn:dsp:value:BJjTD0wZjKngndzq4fxrpw> <https://ontology.dasch.swiss/dao#valueHasUUID> "BJjTD0wZjKngndzq4fxrpw" <urn:dsp:project:0803> .
+<urn:dsp:value:KKrLRLeIuLawBQ0prIEiOw> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Value> <urn:dsp:project:0803> .
+<urn:dsp:value:KKrLRLeIuLawBQ0prIEiOw> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "Ohne Verweis" <urn:dsp:project:0803> .
+<urn:dsp:value:KKrLRLeIuLawBQ0prIEiOw> <https://ontology.dasch.swiss/dao#sourceProperty> <http://www.knora.org/ontology/0803/incunabula#hasDescription> <urn:dsp:project:0803> .
+<urn:dsp:value:KKrLRLeIuLawBQ0prIEiOw> <https://ontology.dasch.swiss/dao#valueHasUUID> "KKrLRLeIuLawBQ0prIEiOw" <urn:dsp:project:0803> .
+<urn:dsp:value:KKrLRLeIuLawBQ0prIEiOw> <https://ontology.dasch.swiss/dao#valueHasXml> "<text><p class='x'>Ohne&#160;Verweis &amp; so</p></text>" <urn:dsp:project:0803> .
+<urn:dsp:value:Kgv3YdXGVk6ARCbOEdCWFw> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Value> <urn:dsp:project:0803> .
+<urn:dsp:value:Kgv3YdXGVk6ARCbOEdCWFw> <https://ontology.dasch.swiss/dao#sourceListNode> <http://rdfh.ch/lists/0803/NODE> <urn:dsp:project:0803> .
+<urn:dsp:value:Kgv3YdXGVk6ARCbOEdCWFw> <https://ontology.dasch.swiss/dao#sourceProperty> <http://www.knora.org/ontology/0803/incunabula#hasType> <urn:dsp:project:0803> .
+<urn:dsp:value:Kgv3YdXGVk6ARCbOEdCWFw> <https://ontology.dasch.swiss/dao#valueHasUUID> "Kgv3YdXGVk6ARCbOEdCWFw" <urn:dsp:project:0803> .
+<urn:dsp:value:MH8Y0xxJWgH41UwzIx-a1g> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Value> <urn:dsp:project:0803> .
+<urn:dsp:value:MH8Y0xxJWgH41UwzIx-a1g> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "Siehe das andere Exemplar, das alte und offen. Verweis ARK Vermerk" <urn:dsp:project:0803> .
+<urn:dsp:value:MH8Y0xxJWgH41UwzIx-a1g> <https://ontology.dasch.swiss/dao#sourceProperty> <http://www.knora.org/ontology/0803/incunabula#hasDescription> <urn:dsp:project:0803> .
+<urn:dsp:value:MH8Y0xxJWgH41UwzIx-a1g> <https://ontology.dasch.swiss/dao#valueHasUUID> "MH8Y0xxJWgH41UwzIx-a1g" <urn:dsp:project:0803> .
+<urn:dsp:value:MH8Y0xxJWgH41UwzIx-a1g> <https://ontology.dasch.swiss/dao#valueHasXml> "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<text><p>Siehe das <b>andere</b> Exemplar, das alte und <a href=\"http://rdfh.ch/0803/wY2HS7X-QNvZqJyFRWYv_A\">offen</a>.</p><ref n=\"1\">Verweis</ref> ARK Vermerk</text>" <urn:dsp:project:0803> .
+<urn:dsp:value:Mq0o34riI8Plux3t9KWBIg> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Value> <urn:dsp:project:0803> .
+<urn:dsp:value:Mq0o34riI8Plux3t9KWBIg> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "#ff3333"^^<https://ontology.dasch.swiss/dao#color> <urn:dsp:project:0803> .
+<urn:dsp:value:Mq0o34riI8Plux3t9KWBIg> <https://ontology.dasch.swiss/dao#sourceProperty> <http://www.knora.org/ontology/knora-base#hasColor> <urn:dsp:project:0803> .
+<urn:dsp:value:Mq0o34riI8Plux3t9KWBIg> <https://ontology.dasch.swiss/dao#valueHasUUID> "Mq0o34riI8Plux3t9KWBIg" <urn:dsp:project:0803> .
+<urn:dsp:value:P4DtyJLLj90co8us4LlynA> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Value> <urn:dsp:project:0803> .
+<urn:dsp:value:P4DtyJLLj90co8us4LlynA> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "1.5"^^<http://www.w3.org/2001/XMLSchema#decimal> <urn:dsp:project:0803> .
+<urn:dsp:value:P4DtyJLLj90co8us4LlynA> <https://ontology.dasch.swiss/dao#sourceProperty> <http://www.knora.org/ontology/0803/incunabula#hasWeight> <urn:dsp:project:0803> .
+<urn:dsp:value:P4DtyJLLj90co8us4LlynA> <https://ontology.dasch.swiss/dao#valueHasUUID> "P4DtyJLLj90co8us4LlynA" <urn:dsp:project:0803> .
+<urn:dsp:value:Rt28GR6SxiIpjzPSEYoRcw> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Value> <urn:dsp:project:0803> .
+<urn:dsp:value:Rt28GR6SxiIpjzPSEYoRcw> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "{\"status\":\"active\",\"type\":\"rectangle\",\"original\":\"region2\"}"^^<https://ontology.dasch.swiss/dao#geometry> <urn:dsp:project:0803> .
+<urn:dsp:value:Rt28GR6SxiIpjzPSEYoRcw> <https://ontology.dasch.swiss/dao#sourceProperty> <http://www.knora.org/ontology/knora-base#hasGeometry> <urn:dsp:project:0803> .
+<urn:dsp:value:Rt28GR6SxiIpjzPSEYoRcw> <https://ontology.dasch.swiss/dao#valueHasUUID> "Rt28GR6SxiIpjzPSEYoRcw" <urn:dsp:project:0803> .
+<urn:dsp:value:XovB9ddpbwG7sJHPx2KIrA> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Value> <urn:dsp:project:0803> .
+<urn:dsp:value:XovB9ddpbwG7sJHPx2KIrA> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "{\"type\":\"oshape\"}"^^<https://ontology.dasch.swiss/dao#geometry> <urn:dsp:project:0803> .
+<urn:dsp:value:XovB9ddpbwG7sJHPx2KIrA> <https://ontology.dasch.swiss/dao#sourceProperty> <http://www.knora.org/ontology/0803/incunabula#hasShape> <urn:dsp:project:0803> .
+<urn:dsp:value:XovB9ddpbwG7sJHPx2KIrA> <https://ontology.dasch.swiss/dao#valueHasUUID> "XovB9ddpbwG7sJHPx2KIrA" <urn:dsp:project:0803> .
+<urn:dsp:value:YrGpSKqlEIuBrTxVGicTPA> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Value> <urn:dsp:project:0803> .
+<urn:dsp:value:YrGpSKqlEIuBrTxVGicTPA> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "Ein Kommentar" <urn:dsp:project:0803> .
+<urn:dsp:value:YrGpSKqlEIuBrTxVGicTPA> <https://ontology.dasch.swiss/dao#sourceProperty> <http://www.knora.org/ontology/knora-base#hasComment> <urn:dsp:project:0803> .
+<urn:dsp:value:YrGpSKqlEIuBrTxVGicTPA> <https://ontology.dasch.swiss/dao#valueHasUUID> "YrGpSKqlEIuBrTxVGicTPA" <urn:dsp:project:0803> .
+<urn:dsp:value:c2MVmGI7M3TJ23KcFTyO-w> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Value> <urn:dsp:project:0803> .
+<urn:dsp:value:c2MVmGI7M3TJ23KcFTyO-w> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "Das Wort geheim bleibt, auch http://rdfh.ch/0803/a1b2c3d4e5e7." <urn:dsp:project:0803> .
+<urn:dsp:value:c2MVmGI7M3TJ23KcFTyO-w> <https://ontology.dasch.swiss/dao#sourceProperty> <http://www.knora.org/ontology/0803/incunabula#hasDescription> <urn:dsp:project:0803> .
+<urn:dsp:value:c2MVmGI7M3TJ23KcFTyO-w> <https://ontology.dasch.swiss/dao#valueHasUUID> "c2MVmGI7M3TJ23KcFTyO-w" <urn:dsp:project:0803> .
+<urn:dsp:value:dh-TT-bYp9pCSnMn6JBxyw> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Value> <urn:dsp:project:0803> .
+<urn:dsp:value:dh-TT-bYp9pCSnMn6JBxyw> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "https://example.org/offen"^^<http://www.w3.org/2001/XMLSchema#anyURI> <urn:dsp:project:0803> .
+<urn:dsp:value:dh-TT-bYp9pCSnMn6JBxyw> <https://ontology.dasch.swiss/dao#sourceProperty> <http://www.knora.org/ontology/0803/incunabula#hasUrl> <urn:dsp:project:0803> .
+<urn:dsp:value:dh-TT-bYp9pCSnMn6JBxyw> <https://ontology.dasch.swiss/dao#valueHasUUID> "dh-TT-bYp9pCSnMn6JBxyw" <urn:dsp:project:0803> .
+<urn:dsp:value:mx12JCZb2fkDVC3kxES8SQ> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://ontology.dasch.swiss/dao#Value> <urn:dsp:project:0803> .
+<urn:dsp:value:mx12JCZb2fkDVC3kxES8SQ> <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "false"^^<http://www.w3.org/2001/XMLSchema#boolean> <urn:dsp:project:0803> .
+<urn:dsp:value:mx12JCZb2fkDVC3kxES8SQ> <https://ontology.dasch.swiss/dao#sourceProperty> <http://www.knora.org/ontology/0803/incunabula#hasFlag> <urn:dsp:project:0803> .
+<urn:dsp:value:mx12JCZb2fkDVC3kxES8SQ> <https://ontology.dasch.swiss/dao#valueHasUUID> "mx12JCZb2fkDVC3kxES8SQ" <urn:dsp:project:0803> .

@@ -11,6 +11,6 @@
     "indentWidth": 2
   },
   "files": {
-    "includes": ["tests/**/*.ts", "*.ts"]
+    "includes": ["tests/**/*.ts", "fixtures/**/*.mjs", "*.ts"]
   }
 }

@@ -7,7 +7,7 @@
   "spec": {
     "annotations": [],
     "cursorSync": "Off",
-    "description": "The VRE bridge in deposit-server: whether it runs, what each project has online, and what the nightly runs did. Metrics from the vre_bridge meter scope (service_name=deposit), run history from the refresh ended log lines. See grafana-dashboards/vre-bridge/README.md and docs/src/vre-bridge/operations.md.",
+    "description": "The VRE bridge in deposit-server: whether it runs, what each project has online, and what the refreshes did. Metrics from the vre_bridge meter scope (service_name=deposit), run history from the refresh ended log lines. See grafana-dashboards/vre-bridge/README.md and docs/src/vre-bridge/operations.md.",
     "editable": true,
     "elements": {
       "panel-1": {
@@ -271,7 +271,7 @@
         "spec": {
           "id": 4,
           "title": "Projects",
-          "description": "One row per allowlisted project. Last check is the last refreshed or unchanged refresh; it is read as the maximum over 7 days, because the gauge starts again from the token's write time after each restart of deposit-server. Unchanged since is the last refreshed refresh. A project that is not online has no times and no sizes: see the refusals and failures below.",
+          "description": "One row per allowlisted project. Last check is the last refreshed or unchanged refresh; it is read as the maximum over 7 days, because the gauge starts again from the token's write time after each restart of deposit-server. Unchanged since is the last refreshed refresh. A project that is not online has no times and no sizes: see the refusals, failures and empty projects below.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -313,7 +313,7 @@
                       "kind": "DataQuery",
                       "version": "",
                       "spec": {
-                        "expr": "time() - max by (project) (max_over_time(vre_bridge_project_last_check_seconds{service_name=\"deposit\",deployment_environment_name=\"$environment\"}[7d]))",
+                        "expr": "time() - max by (project) (max_over_time(vre_bridge_project_last_check_seconds{service_name=\"deposit\",deployment_environment_name=\"$environment\"}[7d])) and on (project) max by (project) (last_over_time(vre_bridge_project_online{service_name=\"deposit\",deployment_environment_name=\"$environment\"}[1h])) == 1",
                         "legendFormat": "",
                         "instant": true,
                         "range": false,
@@ -336,7 +336,7 @@
                       "kind": "DataQuery",
                       "version": "",
                       "spec": {
-                        "expr": "time() - max by (project) (last_over_time(vre_bridge_project_last_write_seconds{service_name=\"deposit\",deployment_environment_name=\"$environment\"}[1h]))",
+                        "expr": "time() - max by (project) (last_over_time(vre_bridge_project_last_write_seconds{service_name=\"deposit\",deployment_environment_name=\"$environment\"}[1h])) and on (project) max by (project) (last_over_time(vre_bridge_project_online{service_name=\"deposit\",deployment_environment_name=\"$environment\"}[1h])) == 1",
                         "legendFormat": "",
                         "instant": true,
                         "range": false,
@@ -561,7 +561,7 @@
         "spec": {
           "id": 5,
           "title": "Outcomes per run",
-          "description": "Ended refreshes and withdrawals by outcome, in hourly buckets so that each nightly run is one bar, counted from the refresh ended and project withdrawn log lines. The operator's refresh logs to the docker exec output only and is not counted.",
+          "description": "Ended refreshes and withdrawals by outcome, in hourly buckets so that each nightly run is one bar; a refresh at the bridge's start or from the page adds to the bar of its hour. Counted from the refresh ended and project withdrawn log lines. The operator's refresh logs to the docker exec output only and is not counted.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -653,6 +653,21 @@
                         "value": {
                           "mode": "fixed",
                           "fixedColor": "blue"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "empty"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "mode": "fixed",
+                          "fixedColor": "yellow"
                         }
                       }
                     ]
@@ -1053,8 +1068,8 @@
         "kind": "Panel",
         "spec": {
           "id": 10,
-          "title": "Refusals, failures and withdrawals",
-          "description": "The refresh ended lines with outcome refused or failed, and project withdrawn lines. The detail (guard violations, closed-world rules) is in the lines before each one in deposit-server's log.",
+          "title": "Refusals, failures, empty projects and withdrawals",
+          "description": "The refresh ended lines with outcome refused, failed or empty (nothing in the project is public, so it is offline), and project withdrawn lines. The detail (guard violations, closed-world rules) is in the lines before each one in deposit-server's log.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1073,7 +1088,7 @@
                       "kind": "DataQuery",
                       "version": "",
                       "spec": {
-                        "expr": "{service_name=\"deposit-$environment-01_deposit\"} |~ \"refresh ended|project withdrawn\" | json | fields_outcome=~\"refused|failed|removed\" | line_format \"{{.fields_project}}  {{.fields_outcome}}  {{.fields_reason}}\"",
+                        "expr": "{service_name=\"deposit-$environment-01_deposit\"} |~ \"refresh ended|project withdrawn\" | json | fields_outcome=~\"refused|failed|empty|removed\" | line_format \"{{.fields_project}}  {{.fields_outcome}}  {{.fields_reason}}\"",
                         "legendFormat": "",
                         "queryType": "range"
                       }
@@ -1186,7 +1201,7 @@
         "spec": {
           "id": 12,
           "title": "Time since the last check",
-          "description": "Per project, the time since the last refreshed or unchanged refresh, read as the maximum over 7 days (see the Projects table). The line marks 48 hours.",
+          "description": "Per project, the time since the last refreshed or unchanged refresh, read as the maximum over 7 days (see the Projects table), while the project is online. The line marks 48 hours.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1205,7 +1220,7 @@
                       "kind": "DataQuery",
                       "version": "",
                       "spec": {
-                        "expr": "time() - max by (project) (max_over_time(vre_bridge_project_last_check_seconds{service_name=\"deposit\",deployment_environment_name=\"$environment\"}[7d]))",
+                        "expr": "time() - max by (project) (max_over_time(vre_bridge_project_last_check_seconds{service_name=\"deposit\",deployment_environment_name=\"$environment\"}[7d])) and on (project) max by (project) (last_over_time(vre_bridge_project_online{service_name=\"deposit\",deployment_environment_name=\"$environment\"}[1h])) == 1",
                         "legendFormat": "{{project}}",
                         "instant": false,
                         "range": true,
@@ -1340,7 +1355,7 @@
           {
             "kind": "RowsLayoutRow",
             "spec": {
-              "title": "Nightly runs",
+              "title": "Refreshes",
               "collapse": false,
               "layout": {
                 "kind": "GridLayout",

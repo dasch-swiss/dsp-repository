@@ -20,7 +20,7 @@ pub(crate) mod index;
 pub(crate) mod kinds;
 mod link;
 #[cfg(test)]
-mod link_tests;
+pub(crate) mod link_tests;
 mod list;
 #[cfg(test)]
 mod list_tests;
@@ -38,7 +38,7 @@ pub(crate) mod tests;
 mod value;
 #[cfg(test)]
 mod value_tests;
-mod violations;
+pub(crate) mod violations;
 pub(crate) mod vocab;
 mod writer;
 #[cfg(test)]
@@ -64,7 +64,7 @@ use crate::selection::Selection;
 /// violations found so far. The selection and the guard read it; [`build`] consumes it.
 pub(crate) struct Read {
     graph: NamedNode,
-    ontology: Ontology,
+    pub(crate) ontology: Ontology,
     pub(crate) index: Index,
     pub(crate) subjects: Subjects,
     violations: Violations,

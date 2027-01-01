@@ -7,7 +7,9 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use opentelemetry::metrics::{Counter, Meter};
 use opentelemetry::KeyValue;
+use shared_stand_in::Generation;
 use vre_bridge_core::{Outcome, ServerId};
+use vre_bridge_lift::LeftOut;
 use vre_bridge_store::history::{EventKey, Trigger};
 use vre_bridge_store::Online;
 
@@ -33,11 +35,24 @@ pub struct RefreshReport {
     pub ended_at: DateTime<Utc>,
     /// Set for [`Outcome::Refreshed`] only.
     pub sizes: Option<RefreshSizes>,
+    pub left_out: Option<LeftOutCount>,
     /// What started the refresh; a removal's is [`Trigger::Nightly`].
     pub trigger: Trigger,
     /// The history row the refresh opened when it started, which its end closes; `None` for a
     /// refresh that opened none, whose row is written when it ends.
     pub event_key: Option<EventKey>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftOutCount {
+    pub of: LeftOutOf,
+    pub left_out: LeftOut,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LeftOutOf {
+    Generation(Generation),
+    Everything { already: bool },
 }
 
 /// The bytes a successful refresh handled.
@@ -62,7 +77,14 @@ pub trait Report: Send + Sync {
     fn online(&self, _project: &str, _online: Option<Online>) {}
 }
 
-/// The outcome line alone: info for a success, warning for a refusal, error for a failure.
+fn already_empty(r: &RefreshReport) -> bool {
+    r.left_out
+        .as_ref()
+        .is_some_and(|count| count.of == LeftOutOf::Everything { already: true })
+}
+
+/// The outcome line alone: info for a success, warning for a refusal and for a project that became
+/// empty, error for a failure.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct LogReport;
 
@@ -82,13 +104,16 @@ impl Report for LogReport {
                     unpacked_bytes = r.sizes.map(|s| s.unpacked),
                     snapshot_bytes = r.sizes.map(|s| s.snapshot),
                     media_bytes = r.sizes.map(|s| s.media),
+                    left_out_resources = r.left_out.as_ref().map(|l| l.left_out.resources),
+                    left_out_values = r.left_out.as_ref().map(|l| l.left_out.values),
                     $message
                 )
             };
         }
         match r.outcome {
             Outcome::Unchanged | Outcome::Refreshed => outcome_line!(info, "refresh ended"),
-            Outcome::Refused(_) => outcome_line!(warn, "refresh ended"),
+            Outcome::Empty if already_empty(r) => outcome_line!(info, "refresh ended"),
+            Outcome::Empty | Outcome::Refused(_) => outcome_line!(warn, "refresh ended"),
             Outcome::Failed(_) => outcome_line!(error, "refresh ended"),
             Outcome::Removed => outcome_line!(warn, "project withdrawn: it is no longer allowlisted"),
         }

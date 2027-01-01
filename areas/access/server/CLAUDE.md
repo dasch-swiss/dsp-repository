@@ -29,11 +29,15 @@ project offline.
 ## Router assembly: the traced/untraced order matters
 
 `serve.rs`'s `app()` merges DPE's router and nests CPE's and DaTEI's, and `assemble()` applies the compression,
-OTel and baseline-header layers, then mounts `/healthz` and `POST /telemetry/collect` *after* `.layer()`. Axum does not wrap routes declared
-after a `.layer()` call, so this order is what keeps liveness probes and the telemetry beacon
+OTel and baseline-header layers, then mounts `/healthz`, `/version` and `POST /telemetry/collect` *after* `.layer()`. Axum does not wrap routes declared
+after a `.layer()` call, so this order is what keeps liveness probes, version checks and the telemetry beacon
 itself untraced. A test pins it — do not reorder without checking `serve.rs`'s tests.
 
-The baseline headers sit with the OTel layers, so the same order keeps them off those two routes:
+`/version` answers `access_version::VERSION` as plain text with `Cache-Control: no-store`. The value lives in
+`version/`, a library of its own, because it is stamped (`ACCESS_VERSION` under `--stamp`, `dev` otherwise) and
+the binary must stay unstamped (`docs/src/bazel.md`, *Version stamping*).
+
+The baseline headers sit with the OTel layers, so the same order keeps them off those three routes:
 `X-Content-Type-Options: nosniff` and `Content-Security-Policy: base-uri 'self'; object-src 'none'`, each
 added with `SetResponseHeaderLayer::if_not_present`. An answer that sets its own keeps it: CPE's SVGs carry a
 script-blocking policy, and its static files their own `nosniff`, sent once. A directive that restricts
@@ -42,7 +46,7 @@ the owner decides where reports go (`docs/src/dpe/operations.md`, *Response Head
 
 The compression layer (tower-http's `CompressionLayer`, gzip and brotli) is the innermost: the one place the
 Access Area compresses, so no capability compresses its own answers. Fonts (`font/*`), images, server-sent
-events and bodies under 32 bytes are left out, and so are the two untraced routes.
+events and bodies under 32 bytes are left out, and so are the three untraced routes.
 
 ## CPE: nested at its base, activated in the background
 
@@ -89,7 +93,7 @@ events and bodies under 32 bytes are left out, and so are the two untraced route
 
 - **The base has one source.** `DATEI_BASE` (`DateiConfig::from_env`, with `DATEI_READ_MODEL_DIR`); DaTEI writes
   the same value in front of every link. `datei_config` leaves DaTEI unmounted, logged, when the base is unset
-  or empty, the configuration is refused, or the base is `/dpe`, `/healthz`, `/telemetry`, `/ark:` or CPE's base,
+  or empty, the configuration is refused, or the base is `/dpe`, `/healthz`, `/version`, `/telemetry`, `/ark:` or CPE's base,
   or a path under one. The `"/cpe` literal test refuses `"/datei` too.
 - **Nested like CPE.** `mount` serves both: DaTEI's router ends in its own fallback, so every path under the base
   is DaTEI's (its 404, its 503, the project gate and `X-Robots-Tag` included). `<base>/` has the explicit

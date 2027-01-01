@@ -13,7 +13,7 @@ Agent reference card for the **work phase**. Pair with `REVIEW.md`, the review-p
 ## Code Conventions
 
 - **Crate naming and API crate pattern**: See `docs/src/repo_structure.md`
-- **Fragment routes and Datastar attributes**: See `docs/src/dpe/architecture.md`
+- **Building with Datastar**: `docs/src/datastar.md` holds the interaction patterns and the rules for answers, signals, the URL and JavaScript in attributes. Read it before building or changing an interactive screen. When something cannot be built well within its rules, raise it with the developer before working around the rule; with nobody to ask, build the closest fit and report the departure to the caller (the page's *When a rule gets in the way*). DPE's fragment routes: `docs/src/dpe/architecture.md`.
 - **Formatting**: Rust style in `.rustfmt.toml`. Run `just fmt`: `maudfmt` formats the `html!` Maud macro contents (stock rustfmt does not), then the nightly rustfmt pinned in `.rustfmt-nightly` handles the rest. To bump it: change the date, run `just fmt`, then `nix flake update rust-overlay`; CI, the justfile and `flake.nix` all read that file. `just check` verifies both. Land a whole-tree reformat as its own PR, and once it is on `main` add its SHA there to `.git-blame-ignore-revs`.
 - **No nested `html!` as a function argument**: bind non-trivial inner markup to a Rust `let` (`let body = html! { … }; card(body)`) or extract a `fn … -> Markup` helper — don't pass a multi-element `html! { … }` block directly into a call. `maudfmt` only formats `html!` at Rust statement/`let` position; a block nested as a call argument (or via Maud's in-macro `@let x = html! { … }`) is skipped and then mangled by `rustfmt`. Trivial one-liners like `html! { (label) }` are fine inline.
 - **Linting**: Strict clippy warnings. Run `just check`.
@@ -71,7 +71,7 @@ Before opening a PR, read `git log origin/main` and recent merged PRs. Use them 
 - `just validate-cpe` after any change to a CPE project folder (`areas/access/cpe/projects/`), its shipped inputs
   (`areas/deposit/vre-bridge/inputs/`) or its stand-in (`areas/access/{sync,media}/data/`).
 - `just test-e2e-cpe` after a change to CPE's markup, routes or styles, or to a Mosaic tile: its Playwright suite
-  runs Incunabula in a browser, axe included, which `just test` does not.
+  runs Incunabula and a synthetic project with a search and filters in a browser, axe included, which `just test` does not.
 - `just commit-lint` before pushing; the `gate` CI job runs the same check.
 
 ## Where to Go for Depth

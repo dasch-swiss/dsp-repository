@@ -1,0 +1,18 @@
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+config_setting(
+    name = "stamped",
+    values = {"stamp": "1"},
+)
+
+rust_library(
+    name = "access_version",
+    srcs = ["src/lib.rs"],
+    crate_name = "access_version",
+    rustc_env_files = select({
+        ":stamped": ["access_version.env"],
+        "//conditions:default": [],
+    }),
+    stamp = -1,
+    visibility = ["//areas/access/server:__pkg__"],
+)

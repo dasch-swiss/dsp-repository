@@ -94,8 +94,8 @@ button.pg__step:hover, a.pg__step:hover { color: var(--accent-strong); }
 .pg--head .pg__count { flex: none; padding-inline: var(--space-1); }
 /* The ←/→ keycap beside an active step's arrow: the keys turn the reader
    while focus is in it, so the cap shows only then, and only with a fine
-   pointer. Not while focus is in the viewer or the page picker, where
-   `cpe.pageKey` leaves the arrows to them. `visibility`, not `display`, so
+   pointer. Not while focus is in the viewer or the page picker, which
+   keep the arrows. `visibility`, not `display`, so
    the pager does not shift. */
 .pg__key { visibility: hidden; display: inline-block; box-sizing: border-box; min-width: 1.6em; margin-inline-start: 0.35em; padding: 0.1em 0.3em; font-family: var(--font-meta); font-size: var(--size-1); line-height: 1.2; text-align: center; color: var(--ink-faint); border: 1px solid var(--ink-faint); border-radius: var(--radius-1); }
 .pg--reader .pg__key { margin-inline-start: 0; }

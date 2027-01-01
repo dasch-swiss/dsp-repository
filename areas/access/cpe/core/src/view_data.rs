@@ -117,30 +117,11 @@ impl PageStatus {
 
 // ── The request ───────────────────────────────────────────────────────────────
 
-/// Which response the page data is for, and so which side data the store
-/// looks up: it runs only the lookups the scope needs.
-///
-/// | Side data | `Page` | `CompoundFragment` | `ListFragment` |
-/// |---|---|---|---|
-/// | `media_items` | yes | yes | empty |
-/// | `linked_document` | yes | yes | `None` |
-/// | `media_thumbs` | yes | yes | yes |
-/// | `compound_members` | yes | yes | empty |
-/// | `compound_parents` | yes | yes | empty |
-/// | `incoming_links` | yes | yes | `None` |
-/// | `resource_links` | yes | empty | empty |
-///
-/// The two fragment scopes run no side lookup at all when the page's status
-/// is [`PageStatus::Error`]; `Page` still runs them, since a full page renders
-/// with its error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PageScope {
-    /// A full page render.
     Page,
     /// The compound viewer's `_compound` fragment (forward member paging).
     CompoundFragment,
-    /// A list refinement fragment: `_facets`, `_sort` or `_search`.
-    ListFragment,
 }
 
 /// The request values page data depends on.

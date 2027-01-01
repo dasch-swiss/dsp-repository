@@ -9,7 +9,7 @@ use tracing::{debug, error};
 use vre_bridge_store::Lock;
 
 use crate::bridge::{log_recovery, Active};
-use crate::refresh::spawn_blocking;
+use crate::withhold::spawn_blocking;
 
 /// How often the expired replaced generations are deleted.
 pub(crate) const EXPIRE_EVERY: Duration = Duration::from_secs(60);

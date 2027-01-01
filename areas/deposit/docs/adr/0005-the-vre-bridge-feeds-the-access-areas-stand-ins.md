@@ -25,25 +25,35 @@ decision, phrased so a violation is describable in code:
   night it runs a change check per project (resources changed since T, the instant its data is from, on
   DSP-API's unauthenticated changed-resources endpoint) and refreshes the projects that changed, that have no
   Ready token in one subtree or both, or whose token names another server, or another interim format version,
-  transformation version or shipped-input digest than the running bridge's. An operator refreshes one project
-  on demand with a `deposit-server` subcommand, and a DaSCH member from the bridge's page. The nightly run, an
-  operator's refresh and a member's refresh from the page take one lock file,
+  transformation version or shipped-input digest than the running bridge's. At its start the bridge refreshes the
+  projects with such a missing or mismatching token, and only those, so a release reaches the data without waiting
+  for the night; a matching project is not asked for. The nightly run of a Sunday takes an export of every project
+  whatever the change check would list, since the check misses erased resources and changed ontologies and lists;
+  it compares the snapshot and the file manifest with what is online before it downloads a file, and writes only if
+  one differs. Every other refresh that takes an export writes. An operator refreshes one project
+  on demand with a `deposit-server` subcommand, and a DaSCH member from the bridge's page. The nightly run, the
+  refresh at start, an operator's refresh and a member's refresh from the page take one lock file,
   a setting of its own on local disk, so a project has one refresh at a time and a night one run. A project
   that leaves a non-empty allowlist loses its Ready tokens first and its data after.
 - **A refresh takes a dump with DSP-API's service identity**, never a user account, skipping assets, deletes
   its export on the server whatever the outcome, and transforms the dump with `dao-lift`, which lives in the
   bridge together with the interim format's `FORMAT.md` (ADR-0007). The dump is unpacked only in a directory
   private to the process and deleted on every outcome; `admin.nq` and `permission.nq` are never read.
-- **The public guard refuses any dump whose selection holds something the anonymous user may not see.** The
+- **The public guard leaves out what the anonymous user may not see, and publishes the rest.** The
   selection is what the snapshot is made from: current, non-deleted resources and values, without the values
   of a deleted resource. The guard reads only each selected resource's and value's own `knora-base:hasPermissions`
-  and only grants to `knora-admin:UnknownUser`; a selected item without permissions is not public. The bridge
+  and only grants to `knora-admin:UnknownUser`. The bridge
   writes the access rights it found as the archive's stand-in for policy data (ADR-0013): "public", or
   "restricted view" for a raster still image the anonymous user may see only at a reduced size. Restricted view
-  on any other value or file, and anything the anonymous user may not see at all, refuses the project, and
-  every violation is logged. Rights are recorded per Representation version, so a restricted value in an
-  otherwise public resource refuses the project too. Every Representation version it writes carries the data
-  classification `unclassified`.
+  on any other value or file, and anything the anonymous user may not see at all, is left out: a restricted value
+  goes alone, a restricted resource with its values. What makes no sense without a left-out item goes with it: a
+  part without its whole, an annotation without its target, a region without its geometry, and a link to it,
+  in formatted text too, where the link's words stay. An id or address of a left-out item in running text may remain. The bridge's page says how many
+  resources and values were left out; no reader sees a hint. The guard fails closed: permissions that are missing
+  or cannot be read refuse the project, and each such item is logged. When every permission can be read and nothing is
+  public, the refresh takes the project offline, the `sync` token before the `media` token: the project is empty, which
+  is neither a refusal nor a failure. Every Representation version the bridge writes
+  carries the data classification `unclassified`.
 - **Files are fetched without credentials, and only the ones a reader needs.** Images stay in the VRE and are
   referenced by their IIIF URL. The text files a DaTEI project's file mapping names (TEI, ODD, CSS) are
   downloaded anonymously and stored under the VRE's internal name, beside a generated file manifest; a refused
@@ -70,14 +80,20 @@ decision, phrased so a violation is describable in code:
   its Ready token exists. Nothing in this relies on a feature a network file system lacks: no change
   notification, no exchange of directories, no symlink, no lock on the subtrees. The Ready tokens and the
   replacement records are the bridge's only state about projects; beside them it keeps its lock file,
-  the date of its last nightly run and, with `EDITOR_DB_DIR` set, its history: a SQLite file of its own,
-  `vre-bridge.sqlite`, one row per refresh, removal and nightly run, for its page. The history keeps 30
-  days, since a row a member starts names their account id. It is never the source of what is online; the
+  the date of its last nightly run, the number of refreshes at start cut short in a row, for each empty project a record of what its tokens would say and
+  how much is left out, so that it is not exported again without a change, and, with `EDITOR_DB_DIR` set, its history: a SQLite file of its own,
+  `vre-bridge.sqlite`, for its page: one row per refresh, removal and nightly run, kept 30 days, since a row a
+  member starts names their account id, and one row per project, kept until the project is removed or empty, with how many
+  resources and values its published generation leaves out. The history is never the source of what is online; the
   facts it hands back after a restart are each project's last check, when later than the token's, and its last
   outcome, for the page. A failed or refused refresh leaves the project's tokens, and so what
   readers see, in place, and the other projects go on; at start and before each nightly run the bridge points
   a `media` token that disagrees with its `sync` token back, and deletes the generations no token names once
   their grace period has passed (one without a line is kept, and gets one).
+- **A refresh is bounded in size, time and disk.** The dump, its unpacked content, each downloaded file and all
+  of a project's files together have a size cap, and every wait on a server has a time limit. Whatever started
+  it, a refresh begins a generation only if the generation fits into the free space of both subtrees; otherwise
+  it fails and what is online stays. Free space that cannot be read does not stop a refresh.
 - **The bridge has a page of its own, behind its facade.** Its entry crate is `vre-bridge-server`, in ADR-0003's
   `server` role, exposing the `VreBridge` facade; `deposit-server` depends on it alone, held by Bazel
   `visibility`, and merges the router `VreBridge::router` returns. Its routes (`/vre-bridge` and below) and their
@@ -94,8 +110,11 @@ decision, phrased so a violation is describable in code:
   replace code (writing a generation, replacing and removing the Ready tokens) lives in `vre-bridge-*` crates.
   The bridge's credentials come from the environment, never from the image or the subtrees. With no output
   location configured, the bridge does nothing, which keeps a public preview of the image inert.
-- **The bridge never stops or delays `deposit-server`.** `VreBridge::start` returns no error; recovery and the
-  nightly schedule run off the listener's path, and a failure is logged and reported per project.
+- **The bridge never stops or delays `deposit-server`.** `VreBridge::start` returns no error; recovery, the
+  refresh at start and the nightly schedule run off the listener's path, the refresh at start does not hold up
+  the schedule, and a failure is logged and reported per project. A refresh that runs out of memory ends the whole
+  process, so after three refreshes at start cut short in a row the next one is skipped, and no project can keep
+  `deposit-server` in a restart loop.
 
 The file mapping and logical paths are DaTEI's contract with the bridge (ADR-0009; **File mapping** and
 **Logical path** in `areas/access/datei/CONTEXT.md`). The file manifest the bridge writes from the mapping is
@@ -107,8 +126,7 @@ container, whose path that environment names; all are set per deployment. The en
 source of truth. Where a deployment enables it (`EDITOR_VRE_BRIDGE_OVERRIDES`), a DaSCH member may override the
 allowlist from the bridge's page for the running process alone: add or remove a project, or move one to another
 fully configured server. The overrides are held in memory and lost at restart, and the page shows how the
-effective allowlist differs from the environment's and the value that would make it lasting. The
-DSP-API service identity's contract (DEV-7936) is provisional until dsp-api merges it.
+effective allowlist differs from the environment's and the value that would make it lasting.
 
 ## Considered Options
 
@@ -140,19 +158,23 @@ DSP-API service identity's contract (DEV-7936) is provisional until dsp-api merg
   deployment's settings would no longer say what it refreshes; a lasting change goes into the environment.
 - **An operator's refresh by a request file the running bridge picks up** — rejected: a subcommand gives the
   operator the outcome as its exit status, and takes the same lock without a second protocol.
-- **A public guard that drops what is not public instead of refusing the project** — *deferred*: it would
-  mirror what the anonymous user sees in the VRE and admit projects with a few restricted items, but it needs
-  handling for links that would dangle, and a bug in it fails open. The guard yields every violation, so the
-  structure allows it; it comes back when a project the allowlist should hold is refused for a few items.
-- **A periodic full resync** — *deferred*: the change check misses hard-erased resources and ontology changes,
-  but both are uncommon, and neither is expected in the projects synchronised first. It comes back when a project
-  on the allowlist shows the gap; until then an operator's refresh closes it per project.
+- **A public guard that refuses the project when anything in it is not public** — rejected: a few restricted items
+  would keep a whole project from its readers, though the VRE shows them the rest. Its advantage is that a bug in it
+  hides too much, where a bug in leaving out shows too much; hence the tests that search everything the bridge writes
+  for traces of left-out items.
+- **Removing every mention of a left-out item from text** (its id, its address, its file name, in running text, labels and
+  authors) — rejected: it changes texts readers see, needs a second search that refuses a project over a text it cannot
+  clean, and still misses what a text describes in words. Only links are removed.
+- **A weekly full export that always writes** — rejected: every project would be replaced each Sunday without a
+  change, and each DaTEI project would go offline while DaTEI rebuilds it.
 - **A generated file mapping** (from `dsp-tools`' id2iri file or an upload) — *deferred*: the mapping is made by
   hand when a project's DaTEI presentation is set up, and no `dsp-tools` format is adopted. It comes back when hand-made mappings
   become the bottleneck.
 
 ## Consequences
 
+- A `deposit-server` release that raises the format or the transformation version replaces every project's data when
+  it starts, whatever the hour, and a DaTEI project is offline while DaTEI rebuilds it.
 - Changing a project's presentation means a change in the VRE, or a change to the bridge's shipped inputs and a
   `deposit-server` release (ADR-0012).
 - Allowlisting a project does not hide it; `ACCESS_HIDDEN_PROJECTS`, set in ops-deploy, stays the setting for
@@ -162,8 +184,6 @@ DSP-API service identity's contract (DEV-7936) is provisional until dsp-api merg
 
 Not yet in code: of the bridge's shared terms, the root `CONTEXT.md` has only Access rights, Data
 classification, Generation and Ready token (P-DEV-301).
-Not yet in code: DSP-API has no service identity, so no dump can be taken without a person's account
-(DEV-7936).
 Not yet in code: `media` announces a changed project on DaTEI's port alone, not on CPE's bytes port.
 
 Enforced by: Bazel `visibility` per ADR-0001 for the bridge's crate edges, `deposit-server` granted
@@ -175,10 +195,17 @@ third-party bans (**static-analysis**); the single writer by the writing code li
 crates, so that no other crate has the write code (**structure**), and no other code writing the subtrees
 with `std::fs` (**review**); `access-server` mounting the subtrees read-only is deployment-level, in
 ops-deploy, and not checked in this repository; the bridge's tests for the public guard against a seeded
-restricted resource and a seeded restricted-view image, for the dump's private unpacking and deletion, for
-writing no symlinks, for writing only below allowlisted shortcodes, for removing a project's Ready tokens
-before its data, for a Ready token never naming an incomplete generation, and for refreshing on a format,
-transformation or shipped-input mismatch (**static-analysis**); an ignored test, run by hand on a real dump,
+restricted resource and a seeded restricted-view image, for no trace of a left-out item in the snapshot, the other
+published files, the log or the bridge's pages, for the dump's private unpacking and deletion, for
+writing no symlinks, for writing only below allowlisted shortcodes, for an empty project's
+tokens and record in each order of publishing, emptying and failing, for removing a project's Ready tokens
+before its data, for a Ready token never naming an incomplete generation, for refreshing on a format,
+transformation or shipped-input mismatch, at start and at night, for the weekly export replacing only what
+differs, and for a refresh over a size cap, a time limit or the free space leaving the tokens as they were
+(**static-analysis**); a test in `vre-bridge-lift` that a pinned dump gives the same snapshot with its lines in
+another order (**static-analysis**); `check-transformation-version.sh`, run by
+`just check`, for the transformation version rising when a pinned output changes (**static-analysis**);
+an ignored test, run by hand on a real dump,
 that the ported `dao-lift` produces the incubator's facts from the same dump (**static-analysis**, manual);
 `check-stand-in-fixture.sh`, run by `just check`, for the committed 0803 `media` fixture holding the shipped
 inputs byte for byte and both fixture tokens recording their digest (**static-analysis**); `vre-bridge-store`'s

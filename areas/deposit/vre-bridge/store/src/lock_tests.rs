@@ -53,6 +53,39 @@ fn test_nightly_record_round_trips_a_date() {
 }
 
 #[test]
+fn test_start_record_round_trips_a_count_until_it_is_cleared() {
+    let dir = TempDir::new().expect("a temporary directory");
+    let path = dir.path().join("vre-bridge.lock");
+    let lock = Lock::try_acquire(&path).expect("open").expect("free");
+
+    assert_eq!(lock.starts_cut_short(), 0, "no record yet");
+    lock.clear_starts().expect("nothing to clear");
+    for count in [1, 2] {
+        lock.record_start(count).expect("record");
+        assert_eq!(lock.starts_cut_short(), count);
+    }
+    lock.clear_starts().expect("clear");
+    assert_eq!(lock.starts_cut_short(), 0);
+    assert!(!dir.path().join("vre-bridge.lock.start").exists());
+}
+
+#[test]
+fn test_start_record_that_is_malformed_or_unreadable_counts_as_none() {
+    let dir = TempDir::new().expect("a temporary directory");
+    let lock = Lock::try_acquire(&dir.path().join("vre-bridge.lock"))
+        .expect("open")
+        .expect("free");
+    let record = dir.path().join("vre-bridge.lock.start");
+    for text in ["", "three\n", "-1\n"] {
+        fs::write(&record, text).expect("write");
+        assert_eq!(lock.starts_cut_short(), 0, "{text:?}");
+    }
+    fs::remove_file(&record).expect("remove");
+    fs::create_dir(&record).expect("a directory in its place");
+    assert_eq!(lock.starts_cut_short(), 0);
+}
+
+#[test]
 fn test_sweep_work_dir_deletes_prefixed_entries_and_unlinks_symlinks_without_following() {
     let dir = TempDir::new().expect("a temporary directory");
     let work = dir.path().join("work");

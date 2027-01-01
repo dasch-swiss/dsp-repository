@@ -833,13 +833,18 @@ fn renamed() -> FakeProject {
 const ONE: &str = ">One<";
 const UNO: &str = ">Uno<";
 
-/// The shortcode [`caught_up`] adds; it sorts after every other project of these tests.
+/// The shortcode [`announcements_handled`] adds; it sorts after every other project of these tests.
 const LAST: &str = "0F00";
 
-/// Waits until start-up serves `started`, then announces the project [`LAST`] and waits until it
-/// is served: every announcement sent before has been handled by then.
+/// Waits until start-up serves `started`, then until the [`announcements_handled`].
 async fn caught_up(fake: &FakeDateiFiles, router: &Router, started: &str) {
     until_status(router, &format!("/datei/{started}"), 200).await;
+    announcements_handled(fake, router).await;
+}
+
+/// Announces the project [`LAST`] and waits until it is served: every announcement sent before has
+/// been handled by then.
+async fn announcements_handled(fake: &FakeDateiFiles, router: &Router) {
     fake.put(shortcode(LAST), fixture_project());
     fake.announce(&shortcode(LAST));
     until_status(router, &format!("/datei/{LAST}"), 200).await;
@@ -891,7 +896,7 @@ async fn an_announced_build_whose_configuration_fails_leaves_the_project_answeri
 
     fake.put(shortcode("0001"), project_with("this is = not [ toml"));
     fake.announce(&shortcode("0001"));
-    caught_up(&fake, &router, "0001").await;
+    announcements_handled(&fake, &router).await;
     assert_eq!(files.configuration_reads("0001"), 2, "the announced build ran");
     assert_eq!(first_unit(&router, "0001").await.0, 503);
     stop(activation).await;

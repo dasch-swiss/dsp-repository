@@ -17,7 +17,11 @@ const rowCount = (page: Page, field: string) =>
 const CASES = [
   { section: "overview", input: "name", field: "alternativeNames" },
   { section: "dataset", input: "dataPublicationYear", field: "keywords" },
-  { section: "publications", input: "publications.r0.pid", field: "publications" },
+  {
+    section: "publications",
+    input: "publications.r0.pid",
+    field: "publications",
+  },
 ];
 
 for (const { section, input, field } of CASES) {

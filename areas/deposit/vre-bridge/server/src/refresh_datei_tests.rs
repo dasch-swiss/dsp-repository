@@ -259,7 +259,7 @@ async fn test_datei_project_mapping_a_document_is_refused() {
 }
 
 #[tokio::test]
-async fn test_datei_project_with_a_restricted_view_text_is_refused_by_the_guard_before_any_download() {
+async fn test_datei_project_mapping_a_left_out_text_is_refused_before_any_download() {
     let dsp = MockServer::start().await;
     let restricted = |lines: String| {
         let value_permissions = format!("values/file> <{KB}hasPermissions> \"{PUBLIC}\"");
@@ -272,7 +272,182 @@ async fn test_datei_project_with_a_restricted_view_text_is_refused_by_the_guard_
     files(&dsp, None).await;
     let env = datei_env(&dsp);
 
-    env.assert_ends_untouched(SC, Outcome::Refused(RefusalReason::PublicGuard))
+    env.assert_ends_untouched(SC, Outcome::Refused(RefusalReason::FileMapping))
         .await;
     assert!(file_requests(&dsp).await.is_empty());
+}
+
+#[tokio::test]
+async fn test_datei_project_mapping_a_left_out_resource_is_refused_before_any_download() {
+    let dsp = MockServer::start().await;
+    let hidden = |lines: String| lines.replacen(PUBLIC, "V knora-admin:ProjectMember", 1);
+    forced(&dsp, SC, datei_dump(Some(("http://rdfh.ch/0001/TEI", &hidden)))).await;
+    files(&dsp, None).await;
+    let env = datei_env(&dsp);
+
+    env.assert_ends_untouched(SC, Outcome::Refused(RefusalReason::FileMapping))
+        .await;
+    assert!(file_requests(&dsp).await.is_empty());
+}
+
+#[tokio::test]
+async fn test_the_weekly_export_of_a_datei_project_downloads_no_mapped_file_when_the_output_is_the_same() {
+    let dsp = MockServer::start().await;
+    forced(&dsp, SC, datei_dump(None)).await;
+    files(&dsp, None).await;
+    let env = datei_env(&dsp);
+    assert_eq!(env.refresh(SC, true).await, Ok(Outcome::Refreshed));
+    let before = (env.token_bytes(SC), entries(&env));
+    let downloads = file_requests(&dsp).await.len();
+
+    assert_eq!(env.weekly(SC).await, Ok(Outcome::Unchanged));
+
+    assert_eq!((env.token_bytes(SC), entries(&env)), before);
+    assert_eq!(file_requests(&dsp).await.len(), downloads);
+}
+
+#[tokio::test]
+async fn test_the_weekly_export_replaces_a_datei_project_whose_file_manifest_alone_differs_after_its_iiif_base_moved() {
+    let dsp = MockServer::start().await;
+    forced(&dsp, SC, datei_dump(None)).await;
+    files(&dsp, None).await;
+    let mut env = datei_env(&dsp);
+    assert_eq!(env.refresh(SC, true).await, Ok(Outcome::Refreshed));
+    let snapshot = |env: &Env| {
+        let generation = env.token(env.sync.path(), SC).provenance.generation;
+        std::fs::read(env.sync.path().join(SC).join(generation.as_str()).join(SNAPSHOT_FILE)).unwrap()
+    };
+    let before = (env.token_bytes(SC), snapshot(&env));
+    for server in env.settings.servers.values_mut() {
+        server.iiif_base = Some(format!("{}/moved", dsp.uri()));
+    }
+    for (_, name, content) in TEXTS {
+        let response = ResponseTemplate::new(200).set_body_string(content);
+        mount(&dsp, "GET", format!("/moved/{SC}/{name}/file"), response).await;
+    }
+
+    assert_eq!(env.weekly(SC).await, Ok(Outcome::Refreshed));
+
+    assert_ne!(env.token_bytes(SC), before.0);
+    assert_eq!(snapshot(&env), before.1);
+}
+
+fn entries(env: &Env) -> Vec<String> {
+    entries_below(&[env.sync.path().to_owned(), env.media.path().to_owned()])
+}
+
+fn entries_below(roots: &[std::path::PathBuf; 2]) -> Vec<String> {
+    let mut names: Vec<String> = roots
+        .iter()
+        .filter_map(|root| std::fs::read_dir(root.join(SC)).ok())
+        .flatten()
+        .map(|entry| entry.unwrap().path().display().to_string())
+        .collect();
+    names.sort();
+    names
+}
+
+#[tokio::test]
+async fn test_datei_project_with_downloads_over_a_size_cap_fails_as_files_too_large() {
+    let sizes = TEXTS.map(|(_, _, content)| content.len() as u64);
+    let (largest, total) = (*sizes.iter().max().unwrap(), sizes.iter().sum::<u64>());
+    for (max_file, max_project, expected) in [
+        (largest, total, Outcome::Refreshed),
+        (largest, total - 1, Outcome::Failed(FailureReason::FilesTooLarge)),
+        (largest - 1, total, Outcome::Failed(FailureReason::FilesTooLarge)),
+    ] {
+        let dsp = MockServer::start().await;
+        forced(&dsp, SC, datei_dump(None)).await;
+        files(&dsp, None).await;
+        let mut env = datei_env(&dsp);
+        env.settings.max_file_bytes = max_file;
+        env.settings.max_project_files_bytes = max_project;
+        env.seed_both(SC);
+        let before = (env.token_bytes(SC), entries(&env));
+
+        assert_eq!(env.refresh(SC, true).await, Ok(expected), "{max_file} {max_project}");
+
+        let untouched = (env.token_bytes(SC), entries(&env)) == before;
+        assert_eq!(untouched, expected != Outcome::Refreshed, "{max_file} {max_project}");
+    }
+}
+
+#[tokio::test]
+async fn test_datei_project_with_downloads_over_the_time_limit_fails_naming_the_setting() {
+    let dsp = MockServer::start().await;
+    forced(&dsp, SC, datei_dump(None)).await;
+    for (_, name, content) in TEXTS {
+        let slow = ResponseTemplate::new(200)
+            .set_body_string(content)
+            .set_delay(Duration::from_millis(200));
+        mount(&dsp, "GET", file_path(name), slow).await;
+    }
+    let mut env = datei_env(&dsp);
+    env.settings.project_files_timeout = Duration::from_millis(300);
+
+    env.assert_ends_untouched(SC, Outcome::Failed(FailureReason::Timeout)).await;
+
+    let named = lines_of(SC)
+        .into_iter()
+        .any(|line| line.contains("EDITOR_VRE_BRIDGE_PROJECT_FILES_TIMEOUT_SECS"));
+    assert!(named, "{:#?}", lines_of(SC));
+}
+
+fn space(free: u64) -> vre_bridge_store::Space {
+    vre_bridge_store::Space { free, total: 1 << 40, device: 1 }
+}
+
+#[tokio::test]
+async fn test_a_generation_larger_than_the_free_space_fails_before_it_is_begun_whoever_asks() {
+    let dsp = MockServer::start().await;
+    forced(&dsp, SC, datei_dump(None)).await;
+    change_check(&dsp, OLD_CUTOFF, 1).await;
+    files(&dsp, None).await;
+    let measured = datei_env(&dsp);
+    assert_eq!(measured.refresh(SC, true).await, Ok(Outcome::Refreshed));
+    let sizes = measured.recording.reports()[0].sizes.unwrap();
+    let written = sizes.snapshot + sizes.media;
+
+    for operator in [true, false] {
+        for (free, expected) in [
+            (written - 1, Outcome::Failed(FailureReason::NoSpace)),
+            (written, Outcome::Refreshed),
+        ] {
+            let env = datei_env(&dsp);
+            env.seed_both(SC);
+            let before = (env.token_bytes(SC), entries(&env));
+            let sampled = Arc::new(Mutex::new(Vec::new()));
+            let refresher = env.refresher(env.recording.clone()).with_free_space({
+                let roots = [env.sync.path().to_owned(), env.media.path().to_owned()];
+                let sampled = Arc::clone(&sampled);
+                move |_| {
+                    sampled.lock().unwrap().push(entries_below(&roots));
+                    Ok(space(free))
+                }
+            });
+
+            let outcome = env.refresh_with(&refresher, SC, operator).await;
+
+            assert_eq!(outcome, Ok(expected), "operator {operator}, free {free}");
+            assert_eq!(
+                *sampled.lock().unwrap(),
+                [before.1.clone(), before.1.clone()],
+                "sampled before it begins"
+            );
+            let untouched = (env.token_bytes(SC), entries(&env)) == before;
+            assert_eq!(untouched, expected != Outcome::Refreshed, "operator {operator}, free {free}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn test_free_space_that_cannot_be_read_does_not_fail_a_refresh() {
+    let dsp = MockServer::start().await;
+    forced(&dsp, "0803", public_dump()).await;
+    let env = Env::one("0803", &dsp);
+    let refresher = env
+        .refresher(env.recording.clone())
+        .with_free_space(|path| Err(vre_bridge_store::StoreError::NotRegular(path.to_owned())));
+
+    assert_eq!(env.refresh_with(&refresher, "0803", true).await, Ok(Outcome::Refreshed));
 }

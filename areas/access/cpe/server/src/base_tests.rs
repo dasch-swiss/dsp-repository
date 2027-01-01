@@ -298,7 +298,7 @@ async fn crawl(cpe: &Cpe, starts: &[String]) -> Crawl {
 
     while let Some(url) = queue.pop_front() {
         let last = url.split('?').next().and_then(|path| path.rsplit('/').next()).unwrap_or("");
-        let datastar = ["_facets", "_sort", "_search", "_compound"].contains(&last);
+        let datastar = ["_browse", "_compound"].contains(&last);
         let got = answer(cpe, &url, datastar).await;
         assert!(
             got.status.is_success() || got.status.is_redirection() || got.status == StatusCode::NOT_FOUND,
@@ -325,8 +325,6 @@ async fn crawl(cpe: &Cpe, starts: &[String]) -> Crawl {
         }
         for found in urls_under_the_base(&url, &got) {
             read.urls.insert(found.clone());
-            // A URL that a script completes (`…/_search?q=` and the input) is asked for as far as
-            // it is written.
             let next = found.strip_prefix(ORIGIN).unwrap_or(&found);
             let next = next.split(['#', '$', '{']).next().unwrap_or(next).to_owned();
             if !read.seen.insert(next.clone()) {
@@ -369,6 +367,7 @@ async fn no_url_leaves_the_base() {
     );
     for page in [
         "eta/widgets",
+        "eta/widgets/w1",
         "theta/widgets",
         "zeta/things",
         "epsilon/featured",
@@ -391,12 +390,12 @@ async fn no_url_leaves_the_base() {
     assert!(read.seen.len() > 60, "the crawl stopped early: {} URLs", read.seen.len());
     assert_eq!(
         read.fragments.iter().map(String::as_str).collect::<Vec<_>>(),
-        ["_compound", "_sort"],
+        ["_browse", "_compound"],
         "Incunabula's fragments are answered as event streams"
     );
     assert_eq!(
         read_fixtures.fragments.iter().map(String::as_str).collect::<Vec<_>>(),
-        ["_facets", "_search", "_sort"],
+        ["_browse"],
         "the fixtures' fragments are answered as event streams"
     );
     assert!(
@@ -706,13 +705,26 @@ async fn a_base_of_two_segments_is_written_whole() {
     }
 }
 
+#[tokio::test]
+async fn incunabulas_list_is_the_same_in_the_fragment() {
+    for query in ["", "sort=default", "view=grid&sort=name-desc", "sort=id&lang=en"] {
+        let page = answer(cpe(), &format!("/cpe/incunabula/books?{query}"), false).await;
+        let fragment = answer(cpe(), &format!("/cpe/incunabula/books/_browse?{query}"), true).await;
+        let list = |body: &str| {
+            let from = body.find(r#"<form class="browse-form""#).expect("the form");
+            body[from..from + body[from..].find("</form>").expect("its end")].to_owned()
+        };
+        assert_eq!(list(&page.body), list(&fragment.body), "{query}");
+    }
+}
+
 /// Catches a robots layer that covers a Hidden project's pages but not its
 /// fragments or assets. The status check keeps a 404, which carries the
 /// header too, from passing.
 #[tokio::test]
 async fn a_hidden_projects_fragments_and_assets_carry_x_robots_tag() {
     for (url, datastar) in [
-        ("/cpe/incunabula/books/_sort", true),
+        ("/cpe/incunabula/books/_browse", true),
         ("/cpe/incunabula/_assets/assets/cover.webp", false),
     ] {
         let hidden = answer(hidden_cpe(), url, datastar).await;

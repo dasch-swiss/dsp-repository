@@ -109,6 +109,7 @@ fn report(project: &str, outcome: Outcome, sizes: Option<RefreshSizes>) -> Refre
         duration: Duration::from_secs(90),
         ended_at: ENDED.parse().unwrap(),
         sizes,
+        left_out: None,
         trigger: crate::Trigger::Nightly,
         event_key: None,
     }
@@ -589,4 +590,37 @@ async fn test_a_sample_that_does_not_answer_in_time_leaves_its_location_unreadab
         matches!(active.spaces.get(Location::Sync), Some(Some(_))),
         "readable once it returned"
     );
+}
+
+#[test]
+fn test_an_empty_project_is_a_warning_when_it_goes_offline_and_info_while_it_stays_so() {
+    logs();
+    for (project, already, level) in [("08E0", false, "WARN"), ("08E1", true, "INFO")] {
+        crate::LogReport.refresh(&RefreshReport {
+            project: project.to_owned(),
+            server: Some(ServerId::parse("prod").unwrap()),
+            outcome: Outcome::Empty,
+            duration: std::time::Duration::ZERO,
+            ended_at: "2026-11-20T02:10:00Z".parse().unwrap(),
+            sizes: None,
+            left_out: Some(crate::LeftOutCount {
+                of: crate::LeftOutOf::Everything { already },
+                left_out: vre_bridge_lift::LeftOut { resources: 3, values: 4 },
+            }),
+            trigger: Trigger::Nightly,
+            event_key: None,
+        });
+
+        let lines = lines_of(project);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        for part in [
+            level,
+            "refresh ended",
+            "outcome=\"empty\"",
+            "left_out_resources=3",
+            "left_out_values=4",
+        ] {
+            assert!(lines[0].contains(part), "{part}: {}", lines[0]);
+        }
+    }
 }

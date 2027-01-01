@@ -105,7 +105,7 @@ Maud view library — a plain `lib` crate of page and component functions return
 
 - **Pages**: `home`, `about`, `project`, `projects` (with filters and pagination)
 - **Components**: navbar, footer, project cards, tab panels, search input — small `fn -> Markup` partials
-- **Data access**: loaders and resolvers (`get_project`, `list_projects`, `get_contributors`) as plain functions over `dpe-core`
+- **Data access**: loaders and resolvers (`get_project`, `filter_and_paginate`, `get_contributors`) as plain functions over `dpe-core`
 
 Imports `shared-metadata` and `dpe-core` types directly; depends on `maud`, `mosaic-tiles` and `shared-datastar`, which builds its Datastar actions. No Leptos, no WASM, no `cdylib`/`hydrate`/`ssr` features.
 
@@ -123,7 +123,7 @@ A library, DPE's router and configuration; no binary. Contains:
 - **Page-URL normalization**: `page_url.rs` — bounds the telemetry `page.url` metric attribute to DPE's own known routes
 - **Configuration**: `config.rs` — figment-based layered config (defaults → `dpe.toml` → `DPE_*` env vars)
 
-`/healthz`, `POST /telemetry/collect`, CLI dispatch and OTel/Pyroscope init live in `access-server` (`areas/access/server`), the Access Area's composition root — see its `CLAUDE.md`.
+`/healthz`, `/version`, `POST /telemetry/collect`, CLI dispatch and OTel/Pyroscope init live in `access-server` (`areas/access/server`), the Access Area's composition root — see its `CLAUDE.md`.
 
 ## Key Patterns
 

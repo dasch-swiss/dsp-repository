@@ -7,6 +7,7 @@ use shared_stand_in::ReadyToken;
 use vre_bridge_lift::{INTERIM_FORMAT_VERSION, TRANSFORMATION_VERSION};
 
 use crate::settings::AllowlistEntry;
+use crate::EmptyRecord;
 
 /// How far before T the change check starts.
 const CUTOFF_MARGIN: TimeDelta = TimeDelta::seconds(60);
@@ -30,6 +31,14 @@ impl Running {
             inputs_digest,
         }
     }
+}
+
+/// What to do about a project whose tokens match the running bridge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Demand {
+    IfChanged,
+    IfOutputDiffers,
+    Always,
 }
 
 /// Why a refresh is forced, whatever the change check would report.
@@ -79,44 +88,92 @@ pub enum Decision {
     /// Ask the change check for resources changed at or after `cutoff`, T − 60 s at T's full
     /// precision; refresh only if it lists any.
     CheckChanges { cutoff: DateTime<Utc> },
+    /// Take an export and refresh only if its output differs from what is online.
+    CompareOutput,
 }
 
-/// What a refresh of `entry`'s project does first, given its tokens.
+struct Known<'a> {
+    as_of: &'a str,
+    server: &'a str,
+    interim_format_version: u32,
+    transformation_version: u32,
+    inputs_digest: &'a str,
+}
+
+impl<'a> From<&'a ReadyToken> for Known<'a> {
+    fn from(token: &'a ReadyToken) -> Self {
+        let p = &token.provenance;
+        Self {
+            as_of: &p.as_of,
+            server: &p.server,
+            interim_format_version: p.interim_format_version,
+            transformation_version: p.transformation_version,
+            inputs_digest: &p.inputs_digest,
+        }
+    }
+}
+
+impl<'a> From<&'a EmptyRecord> for Known<'a> {
+    fn from(record: &'a EmptyRecord) -> Self {
+        Self {
+            as_of: &record.as_of,
+            server: &record.server,
+            interim_format_version: record.interim_format_version,
+            transformation_version: record.transformation_version,
+            inputs_digest: &record.inputs_digest,
+        }
+    }
+}
+
+impl Known<'_> {
+    fn mismatch(&self, entry: &AllowlistEntry, running: &Running) -> Option<RefreshReason> {
+        if self.server != entry.server.as_str() {
+            Some(RefreshReason::OtherServer)
+        } else if self.interim_format_version != running.interim_format_version {
+            Some(RefreshReason::InterimFormatVersion)
+        } else if self.transformation_version != running.transformation_version {
+            Some(RefreshReason::TransformationVersion)
+        } else if self.inputs_digest != running.inputs_digest {
+            Some(RefreshReason::InputsDigest)
+        } else {
+            None
+        }
+    }
+}
+
+/// What a refresh of `entry`'s project does first, given its tokens, or its empty record when it
+/// has none.
 ///
-/// The caller passes `None` for a token that is missing or broken, so both count as missing.
-/// Both tokens are compared with `running` and `entry`'s server; T is the `sync` token's.
+/// The caller passes `None` for a token that is missing or broken, so both count as missing, and
+/// `empty` only when neither token is there. Both tokens are compared with `running` and `entry`'s
+/// server; T is the `sync` token's.
 #[must_use]
 pub fn decide(
     sync: Option<&ReadyToken>,
     media: Option<&ReadyToken>,
+    empty: Option<&EmptyRecord>,
     entry: &AllowlistEntry,
     running: &Running,
-    operator: bool,
+    demand: Demand,
 ) -> Decision {
-    let (Some(sync), Some(media)) = (sync, media) else {
-        return Decision::Forced(RefreshReason::MissingToken);
+    let (known, other): (Known<'_>, Option<Known<'_>>) = match (sync, media, empty) {
+        (Some(sync), Some(media), _) => (sync.into(), Some(media.into())),
+        (None, None, Some(record)) => (record.into(), None),
+        _ => return Decision::Forced(RefreshReason::MissingToken),
     };
-    for token in [sync, media] {
-        let p = &token.provenance;
-        let reason = if p.server != entry.server.as_str() {
-            RefreshReason::OtherServer
-        } else if p.interim_format_version != running.interim_format_version {
-            RefreshReason::InterimFormatVersion
-        } else if p.transformation_version != running.transformation_version {
-            RefreshReason::TransformationVersion
-        } else if p.inputs_digest != running.inputs_digest {
-            RefreshReason::InputsDigest
-        } else {
-            continue;
-        };
+    let mismatch = known
+        .mismatch(entry, running)
+        .or_else(|| other.and_then(|other| other.mismatch(entry, running)));
+    if let Some(reason) = mismatch {
         return Decision::Forced(reason);
     }
-    let cutoff = DateTime::parse_from_rfc3339(&sync.provenance.as_of)
+    let cutoff = DateTime::parse_from_rfc3339(known.as_of)
         .ok()
         .and_then(|t| t.with_timezone(&Utc).checked_sub_signed(CUTOFF_MARGIN));
-    match (operator, cutoff) {
-        (true, _) => Decision::Forced(RefreshReason::Operator),
-        (false, None) => Decision::Forced(RefreshReason::MissingToken),
-        (false, Some(cutoff)) => Decision::CheckChanges { cutoff },
+    match (demand, cutoff) {
+        (Demand::Always, _) => Decision::Forced(RefreshReason::Operator),
+        (Demand::IfChanged | Demand::IfOutputDiffers, None) => Decision::Forced(RefreshReason::MissingToken),
+        (Demand::IfChanged, Some(cutoff)) => Decision::CheckChanges { cutoff },
+        (Demand::IfOutputDiffers, Some(_)) => Decision::CompareOutput,
     }
 }

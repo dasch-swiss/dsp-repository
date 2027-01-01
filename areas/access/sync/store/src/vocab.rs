@@ -3,8 +3,9 @@
 //! file's legal information. The terms of D15 and D16 (`dao:accessRights`,
 //! `dao:dataClassification`) are left out on purpose: `sync` omits facts its port does not carry.
 //!
-//! No IRI is written anywhere else in the crate. When `READABLE` gains a format version,
-//! re-transcribe from that version's `FORMAT.md`.
+//! No IRI is written anywhere else in the crate. When `shared-stand-in`'s
+//! `READABLE_INTERIM_FORMAT_VERSIONS` gains a format version, re-transcribe from that version's
+//! `FORMAT.md`.
 
 use oxrdf::NamedNodeRef;
 

@@ -1086,7 +1086,9 @@ page id="home" route="/"
     fn search_bar_hostile_input_corpus_never_errors() {
         let project = good_search_project();
         let lang = make_lang_en();
-        let corpus = ["", " ", "\"", "(", ":", "-", "*", "AND"];
+        let corpus = [
+            "", " ", "\"", "(", ":", "-", "*", "AND", "a\0", "\0", "a\0b", "a\u{1}b", "a\u{7f}",
+        ];
 
         for q in corpus {
             let result = project.list_resources("Thing", &[search_where(q)], &[], Pagination::PerPage(20), 1, &lang);
@@ -1941,13 +1943,11 @@ page id="home" route="/"
         }
     }
 
-    /// The page data for `page_id` under each scope, in the order `Page`,
-    /// `CompoundFragment`, `ListFragment`.
     fn page_data_by_scope(
         project: &Project,
         page_id: &str,
         route_params: &std::collections::HashMap<String, String>,
-    ) -> [PageData; 3] {
+    ) -> [PageData; 2] {
         use cpe_core::view_data::PageScope;
         let page = project
             .config()
@@ -1956,7 +1956,7 @@ page id="home" route="/"
             .find(|p| p.id == page_id)
             .expect("the project declares the page");
         let lang = cpe_core::lang::resolve(&[], &project.config().site);
-        [PageScope::Page, PageScope::CompoundFragment, PageScope::ListFragment].map(|scope| {
+        [PageScope::Page, PageScope::CompoundFragment].map(|scope| {
             let request = PageRequest { route_params, params: &NoQuery, scope };
             project.page_data(page, &request, &lang)
         })
@@ -1969,26 +1969,21 @@ page id="home" route="/"
             Project::load(&ctx, GOOD_MEDIA_CONFIG, GOOD_MEDIA_DATA, &[]).expect("good-media fixture should load");
 
         let route_params = std::collections::HashMap::from([("id".to_owned(), "r1".to_owned())]);
-        let [page, compound, list] = page_data_by_scope(&project, "character", &route_params);
+        let [page, compound] = page_data_by_scope(&project, "character", &route_params);
         let media_ids = |data: &PageData| -> Vec<String> { data.media_items.iter().map(|r| r.id.clone()).collect() };
         assert_eq!(media_ids(&page), ["img1"], "Page fills media_items");
         assert_eq!(media_ids(&compound), ["img1"], "CompoundFragment fills media_items");
-        assert!(list.media_items.is_empty(), "ListFragment leaves media_items empty");
-        for other in [&compound, &list] {
-            assert_eq!(other.components, page.components);
-            assert_eq!(other.status, page.status);
-        }
+        assert_eq!(compound.components, page.components);
+        assert_eq!(compound.status, page.status);
         assert_eq!(page.status, cpe_core::view_data::PageStatus::Ok);
 
         let no_params = std::collections::HashMap::new();
-        let [page, compound, list] = page_data_by_scope(&project, "characters", &no_params);
-        for data in [&page, &compound, &list] {
+        let [page, compound] = page_data_by_scope(&project, "characters", &no_params);
+        for data in [&page, &compound] {
             assert!(data.media_thumbs.contains_key("r1"), "every scope fills media_thumbs");
         }
-        for other in [&compound, &list] {
-            assert_eq!(other.components, page.components);
-            assert_eq!(other.status, page.status);
-        }
+        assert_eq!(compound.components, page.components);
+        assert_eq!(compound.status, page.status);
         assert_eq!(page.status, cpe_core::view_data::PageStatus::Ok);
     }
 
@@ -2026,11 +2021,10 @@ INSERT INTO representations (resource_id, kind, uri, seq)
         let uri = |data: &PageData| data.linked_document.as_ref().map(|r| r.uri.clone());
 
         let k1 = std::collections::HashMap::from([("id".to_owned(), "k1".to_owned())]);
-        let [page, compound, list] = page_data_by_scope(&project, "chapter", &k1);
+        let [page, compound] = page_data_by_scope(&project, "chapter", &k1);
         let f1 = Some("https://iiif.example.org/082B/f1.pdf/file".to_owned());
         assert_eq!(uri(&page), f1, "Page fills linked_document, skipping f0");
         assert_eq!(uri(&compound), f1, "CompoundFragment fills linked_document");
-        assert_eq!(uri(&list), None, "ListFragment leaves linked_document None");
 
         let k2 = std::collections::HashMap::from([("id".to_owned(), "k2".to_owned())]);
         let [page, ..] = page_data_by_scope(&project, "chapter", &k2);

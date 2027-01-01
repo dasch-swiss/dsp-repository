@@ -20,7 +20,7 @@
 //! ## Param order (fixed)
 //!
 //! `q` · facet params (rail order, repeated per value, values within a
-//! group sorted lexicographically + deduped — see below) · `sort` ·
+//! group sorted lexicographically + deduped) · `sort` ·
 //! `view` · `page` (numeric, Browse-only) · `img` (1-based) · reader
 //! `page=<member-id>` (resolved, caller-supplied) · `lang` (preserved
 //! verbatim when the query carries it; appended last since it is never
@@ -30,17 +30,6 @@
 //! `?role=`), `sort=default` (per [`cpe_core::ir::Sort::parse_wire`]),
 //! `view=list`, `page=1`, `img=1`, and the reader member on member 1 (the
 //! caller passes `None`).
-//!
-//! ## Multi-valued facet canonicalization
-//!
-//! Within one facet group, selected values are sorted lexicographically
-//! and deduped before being emitted — never left in raw query-string
-//! appearance order. `facet_panel`'s `toggle_query_param` appends a
-//! newly-toggled value to the end of the existing list, so two visitors
-//! who arrive at the same set of selections via a different click order
-//! would otherwise get two different (non-byte-identical) composed
-//! links for what is the same logical view. Sorting is the
-//! canonicalization step that closes that gap.
 //!
 //! Out-of-range `img=`/`member=`/`page=` values are echoed verbatim
 //! (e.g. `img=999` on a 3-image record) rather than clamped — the
@@ -134,17 +123,6 @@ pub fn compose_canonical_query(
         }
     }
 
-    // Facet groups, rail order, one param per group, repeated per
-    // selected value. Within each group the selected values are sorted
-    // lexicographically and deduped — NOT left in raw appearance order.
-    // `facet_panel`'s `toggle_query_param` appends a newly-toggled value
-    // to the end of the existing list, so two visitors who select the
-    // same facet values in a different click order would otherwise
-    // produce different (non-byte-identical) query strings for what is
-    // the same logical view — a canonicalization-contract violation
-    // (empty values are also dropped here, mirroring the `q` empty
-    // check above — a hand-crafted `?role=` must never survive into the
-    // composed link).
     for property in facet_properties.iter().copied() {
         let mut values: Vec<&str> = all_values(&decoded, property).filter(|v| !v.is_empty()).collect();
         values.sort_unstable();
@@ -310,10 +288,6 @@ mod tests {
 
     #[test]
     fn facet_values_different_click_order_produce_byte_identical_output() {
-        // Two visitors select the same role+theme facets in a different
-        // order — `facet_panel`'s toggle appends, so the raw query-string
-        // order of multi-valued facet params reflects click order, not a
-        // canonical order. The composed link must not leak that.
         let visitor_a = "role=R_01&role=R_02&theme=gothic&theme=fantasy";
         let visitor_b = "role=R_02&role=R_01&theme=fantasy&theme=gothic";
         let out_a = compose_canonical_query(visitor_a.into(), &["role", "theme"], ViewSurface::Browse, None, &[]);

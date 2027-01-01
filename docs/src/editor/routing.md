@@ -5,7 +5,7 @@ The URL scheme, the method discipline, how a write answers Datastar's request, a
 ## URL scheme
 
 The deposit host serves two apps, each under its own base: the editor's pages under `/editor`, the VRE bridge's under
-`/vre-bridge`. Sign-in, the infrastructure routes (`/healthz`, `/telemetry/collect`, the static files) and `/api/v1` stay
+`/vre-bridge`. Sign-in, the infrastructure routes (`/healthz`, `/version`, `/telemetry/collect`, the static files) and `/api/v1` stay
 at the root, and so does `/`, which sends each account to its app.
 
 The bases are declared once, in `deposit_shell::apps`: a static path comes from `editor_path!` or `bridge_path!`, a dynamic
@@ -52,6 +52,7 @@ boundary for the CSRF check ([Architecture](./architecture.md#relationship-to-dp
 | `/editor/approved/{id}/discard` | GET, POST | RDU | The discard confirmation, and the discard. |
 | `/projects`, `/projects/{*rest}`, and likewise `/states`, `/review`, `/approved`, `/depositors` | any | any session, or none | The editor's and identity's page paths without the base: 308 to the same path and query string under `/editor`, which then decides access. Temporary, to be removed (`areas/deposit/ADR-0004`). |
 | `/healthz` | GET | public | Liveness probe. Untraced. |
+| `/version` | GET | public | The build version as plain text (`deposit_shell::VERSION`, `dev` in an unstamped build). Untraced. |
 | `/telemetry/collect` | POST | public | Browser telemetry beacon. Untraced, rate-limited per IP. |
 | `/api/v1/approved-records` | GET | public | Every approved record and its accepted entity proposals, as JSON, for the Pull-request run. Rate-limited per IP. |
 
@@ -109,7 +110,7 @@ Three layers wrap the app, in this order from the outside in, and two more wrap 
 2. **CSRF** — `Sec-Fetch-Site: same-origin` is required on every non-`GET`/`HEAD` request, failing closed on everything else including an absent header. It is applied in `build_app` **after every route**, so the positional traced/untraced split cannot route around it: inside `build_router` it would have missed `/telemetry/collect`, the only pre-auth POST in the app, with no test failing. See [Authentication](./authentication.md#csrf) for why `SameSite` and `__Host-` do not close this.
 3. **OTel** — the traced/untraced split below. Outermost of the OTel layers sits `identity_web::keep_callback_query_out_of_spans`, which moves Google's callback query into a request extension before the server span records `url.query` ([Observability](./observability.md#the-callbacks-query)).
 
-The body limit is `DefaultBodyLimit::max(256 KiB)` on every editor and identity route, in place of axum's 2 MiB default. The largest committed project (29 KB of JSON) form-encodes to about 40 KB as a whole and a request posts one section or one entity; the text inputs carry no `maxlength`, so the limit is what bounds a stored value. `/healthz` and the telemetry beacon are outside it (the beacon has its own limits).
+The body limit is `DefaultBodyLimit::max(256 KiB)` on every editor and identity route, in place of axum's 2 MiB default. The largest committed project (29 KB of JSON) form-encodes to about 40 KB as a whole and a request posts one section or one entity; the text inputs carry no `maxlength`, so the limit is what bounds a stored value. `/healthz`, `/version` and the telemetry beacon are outside it (the beacon has its own limits).
 
 Access control is **not** a layer. It is two extractors, `Authenticated` and `Rdu`, both refusing an account that is only Staff, with `AnyAccount` for `/` alone, and that is the design rather than an omission: a handler that names one cannot run without the check, because the argument is what runs it, and a handler that names neither is visibly public at the point anyone reads its signature. A middleware over a sub-router would have added a second positional invariant of exactly the shape this module already regrets — the traced/untraced split is invisible in the route table and reversible by moving one line — and here the failure mode is an unauthenticated route rather than a missing span. See [Authentication](./authentication.md#authorization).
 
@@ -118,6 +119,6 @@ Access control is **not** a layer. It is two extractors, `Authenticated` and `Rd
 An Axum layer wraps only routes declared **before** it. The router therefore has two halves:
 
 - `build_router` — everything wrapped by `OtelInResponseLayer` then `OtelAxumLayer`. `OtelInResponseLayer` is declared first so it runs *inner* and injects the `traceparent` response header; `OtelAxumLayer` is declared second so it runs *outer* and creates the server span.
-- `build_app` — adds `/healthz` and `/telemetry/collect` **after** those layers, so neither is traced. A liveness probe every 30 seconds and a telemetry upload on every page view would otherwise mint a span each and bury the real traffic.
+- `build_app` — adds `/healthz`, `/version` and `/telemetry/collect` **after** those layers, so none is traced. A liveness probe every 30 seconds and a telemetry upload on every page view would otherwise mint a span each and bury the real traffic.
 
-That split is positional, so it is invisible in the route table and reversible by moving one line. A test asserts `/healthz` and the beacon are absent from `build_router`.
+That split is positional, so it is invisible in the route table and reversible by moving one line. Tests assert `/healthz`, `/version` and the beacon are absent from `build_router`.

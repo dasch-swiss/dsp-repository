@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 use dsp_cli::client::DspClient;
 use dsp_cli::client::http::HttpDspClient;
 use dsp_cli::config::Config;
-use dsp_cli::model::{CreateDumpOutcome, DumpStatus};
+use dsp_cli::model::{CreateDumpOutcome, DumpOptions, DumpStatus};
 use tempfile::tempfile;
 
 mod common;
@@ -94,8 +94,9 @@ fn live_project_dump_end_to_end() {
     // ── 4. Trigger dump (skip assets to keep it small) ────────────────────────
     // create_project_dump returns CreateDumpOutcome — handle both the fresh case
     // and the "already exists" case (idempotent: adopt the existing dump).
+    let options = DumpOptions { skip_assets: true, include_admin: false };
     let outcome = client
-        .create_project_dump(&cfg.server, &proj.iri, true, &token)
+        .create_project_dump(&cfg.server, &proj.iri, options, &token)
         .expect("create_project_dump failed");
 
     let dump_id = match outcome {
@@ -178,12 +179,20 @@ skipping live test (manual --discard-other-project required)"
         magic
     );
 
+    let listed = client
+        .find_project_dumps(&cfg.server, &proj.iri, &token)
+        .expect("find_project_dumps failed");
+    match listed {
+        Some(dumps) => assert!(dumps.iter().any(|dump| dump.id == dump_id), "the dump must be listed"),
+        None => eprintln!("live test: the server does not list its dumps"),
+    }
+
     // ── 7. Idempotent-adopt extension (best-effort, skip-safe) ───────────────
     // A second create on the same project should return Exists { id } — the
     // core of Amendment 1's "adopt" behaviour. This assertion exercises the
     // real server path; it is best-effort: if the server state changed between
     // the download and this call, we log and skip rather than hard-fail.
-    match client.create_project_dump(&cfg.server, &proj.iri, true, &token) {
+    match client.create_project_dump(&cfg.server, &proj.iri, options, &token) {
         Ok(CreateDumpOutcome::Exists { id: ref existing_id }) => {
             eprintln!("live test: idempotent re-run correctly returned Exists ({existing_id})");
             assert_eq!(existing_id, &dump_id, "second create should return the same dump id");

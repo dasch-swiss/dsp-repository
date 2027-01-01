@@ -11,7 +11,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::{fmt, fs};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::diagnostic::Diagnostic;
@@ -35,10 +35,10 @@ pub struct ServerEntry {
     pub token: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub acquired_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<DateTime<Utc>>,
+    #[serde(default, with = "crate::util::instant", skip_serializing_if = "Option::is_none")]
+    pub acquired_at: Option<Timestamp>,
+    #[serde(default, with = "crate::util::instant", skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<Timestamp>,
 }
 
 impl fmt::Debug for ServerEntry {
@@ -166,12 +166,12 @@ impl AuthCache {
     }
 
     /// Return the `acquired_at` timestamp for `server`, if any.
-    pub fn acquired_at(&self, server: &str) -> Option<DateTime<Utc>> {
+    pub fn acquired_at(&self, server: &str) -> Option<Timestamp> {
         self.entries.get(server).and_then(|e| e.acquired_at)
     }
 
     /// Return the `expires_at` timestamp for `server`, if any.
-    pub fn expires_at(&self, server: &str) -> Option<DateTime<Utc>> {
+    pub fn expires_at(&self, server: &str) -> Option<Timestamp> {
         self.entries.get(server).and_then(|e| e.expires_at)
     }
 
@@ -458,12 +458,11 @@ mod tests {
     fn server_entry_debug_redacts_token_when_all_fields_populated() {
         // Regression guard: adding user/timestamp fields to ServerEntry must not
         // accidentally cause the Debug impl to reveal the token via a derived impl.
-        use chrono::TimeZone;
         let entry = ServerEntry {
             token: "super-secret-jwt-full".to_string(),
             user: Some("user@example.com".to_string()),
-            acquired_at: Some(Utc.with_ymd_and_hms(2026, 5, 26, 10, 0, 0).unwrap()),
-            expires_at: Some(Utc.with_ymd_and_hms(2026, 6, 25, 12, 34, 56).unwrap()),
+            acquired_at: Some("2026-05-26T10:00:00Z".parse().unwrap()),
+            expires_at: Some("2026-06-25T12:34:56Z".parse().unwrap()),
         };
         let rendered = format!("{entry:?}");
         assert!(
@@ -481,12 +480,11 @@ mod tests {
     #[test]
     fn round_trip_entry_with_all_fields() {
         // Verify serialise → deserialise round-trip for a fully-populated ServerEntry.
-        use chrono::TimeZone;
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("auth.toml");
 
-        let expires = Utc.with_ymd_and_hms(2026, 6, 25, 12, 34, 56).unwrap();
-        let acquired = Utc.with_ymd_and_hms(2026, 5, 26, 10, 0, 0).unwrap();
+        let expires: jiff::Timestamp = "2026-06-25T12:34:56Z".parse().unwrap();
+        let acquired: jiff::Timestamp = "2026-05-26T10:00:00Z".parse().unwrap();
 
         let mut cache = AuthCache::default();
         cache.set_entry(
@@ -505,6 +503,27 @@ mod tests {
         assert_eq!(loaded.user("https://api.test.dasch.swiss"), Some("user@example.com"));
         assert_eq!(loaded.acquired_at("https://api.test.dasch.swiss"), Some(acquired));
         assert_eq!(loaded.expires_at("https://api.test.dasch.swiss"), Some(expires));
+    }
+
+    #[test]
+    fn times_are_written_in_utc_with_z_and_read_in_the_formats_of_earlier_versions() {
+        let entry: ServerEntry = toml::from_str(
+            "token = \"tok\"\nacquired_at = \"2026-05-26T10:00:00.123450Z\"\nexpires_at = \"2026-06-25T14:34:56+02:00\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            toml::to_string(&entry).unwrap(),
+            "token = \"tok\"\nacquired_at = \"2026-05-26T10:00:00.12345Z\"\nexpires_at = \"2026-06-25T12:34:56Z\"\n"
+        );
+    }
+
+    #[test]
+    fn an_unreadable_time_is_unknown_and_the_token_stays_usable() {
+        for time in ["9999-12-31T23:59:59Z", "+10000-01-01T00:00:00Z", "soon"] {
+            let entry: ServerEntry = toml::from_str(&format!("token = \"tok\"\nexpires_at = \"{time}\"\n")).unwrap();
+            assert_eq!(entry.token, "tok", "{time}");
+            assert_eq!(entry.expires_at, None, "{time}");
+        }
     }
 
     #[test]

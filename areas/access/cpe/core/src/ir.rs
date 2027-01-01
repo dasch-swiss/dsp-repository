@@ -2071,7 +2071,6 @@ impl Default for Pagination {
 /// and needs an owned copy for the latter's `ComponentData::Facets` payload.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FacetGroup {
-    /// Raw property name — used as the query-param key in toggle hrefs.
     pub property: String,
     /// Humanized display label for the group heading.
     pub label: String,
@@ -2081,15 +2080,8 @@ pub struct FacetGroup {
     pub options: Vec<FacetOption>,
 }
 
-/// One option within a `FacetGroup`.
-///
-/// `value` is the list node id (the query-param value in toggle hrefs);
-/// `label` is the display label (node label when available, else `value`);
-/// `count` is the number of resources of the target class that have this node;
-/// `selected` is set when this value is present in the current query string.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FacetOption {
-    /// List node id — the query-param value in toggle hrefs.
     pub value: String,
     /// Display label: resolved node label, else node id as fallback (resolved
     /// at build time in `ProjectReads::facet_options`; renderer does no derivation).

@@ -1,0 +1,17 @@
+disallowed-methods = [
+    { path = "tokio::spawn", replacement = "crate::withhold::spawn" },
+    { path = "tokio::task::spawn_blocking", replacement = "crate::withhold::spawn_blocking" },
+    { path = "tokio::task::spawn_local", replacement = "crate::withhold::spawn" },
+    { path = "tokio::task::LocalSet::spawn_local", replacement = "crate::withhold::spawn" },
+    { path = "tokio::runtime::Handle::spawn", replacement = "crate::withhold::spawn" },
+    { path = "tokio::runtime::Handle::spawn_blocking", replacement = "crate::withhold::spawn_blocking" },
+    { path = "tokio::runtime::Runtime::spawn", replacement = "crate::withhold::spawn" },
+    { path = "tokio::runtime::Runtime::spawn_blocking", replacement = "crate::withhold::spawn_blocking" },
+    { path = "std::thread::spawn", replacement = "crate::withhold::spawn_blocking" },
+    { path = "std::thread::Builder::spawn", replacement = "crate::withhold::spawn_blocking" },
+    { path = "std::thread::Builder::spawn_scoped", replacement = "crate::withhold::spawn_blocking" },
+    { path = "std::thread::Scope::spawn", replacement = "crate::withhold::spawn_blocking" },
+]
+disallowed-types = [
+    { path = "tokio::task::JoinSet", reason = "it spawns, through `collect` and `extend` too; use crate::withhold::spawn" },
+]

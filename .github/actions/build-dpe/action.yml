@@ -1,7 +1,8 @@
 name: Build DPE
 description: >
   Build the DPE image with Bazel (`//areas/access/server:image`) and load it into Docker as
-  `local-scan/dpe:latest`, the tag the Scout scan reads.
+  `local-scan/dpe:latest`, the tag the Scout scan reads. The build is stamped: `/version`
+  answers `ACCESS_VERSION` from the calling step's environment, `dev` when it is unset.
 
 inputs:
   rbe-runner-endpoint:

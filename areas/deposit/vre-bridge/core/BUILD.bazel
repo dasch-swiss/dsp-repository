@@ -23,6 +23,7 @@ rust_test(
     name = "vre_bridge_core_test",
     compile_data = glob(["testdata/datei/**"]),
     crate = ":vre_bridge_core",
+    data = glob(["testdata/pinned/**"]),
     deps = ["@crates//:tempfile"],
 )
 

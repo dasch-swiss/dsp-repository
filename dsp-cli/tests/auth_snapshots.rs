@@ -26,9 +26,8 @@
 //!   - `auth_set_token` × prose × Usage (non-JWT stdin)
 //!   - `auth_set_token` × json × AuthRequired (probe-rejected token)
 //!
-//! All fixtures use a fixed UTC timestamp for determinism (no `Utc::now()`).
+//! All fixtures use a fixed UTC timestamp for determinism (no `Timestamp::now()`).
 
-use chrono::{TimeZone, Utc};
 use dsp_cli::diagnostic::Diagnostic;
 use dsp_cli::render::auth::{AuthLoginOutcome, AuthLogoutOutcome, AuthSetTokenOutcome, AuthStatusOutcome};
 use dsp_cli::render::csv::CsvRenderer;
@@ -44,8 +43,8 @@ use support::{buf_to_string, shared_buf};
 // ── fixtures ──────────────────────────────────────────────────────────────────
 
 /// Fixed timestamp used by all test fixtures — keeps snapshots stable across runs.
-fn fixed_expires() -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 6, 25, 12, 34, 56).unwrap()
+fn fixed_expires() -> jiff::Timestamp {
+    "2026-06-25T12:34:56Z".parse().unwrap()
 }
 
 fn login_outcome() -> AuthLoginOutcome {
@@ -110,7 +109,7 @@ fn status_env_meta() -> MetaContext {
 fn status_env_expired_outcome() -> AuthStatusOutcome {
     AuthStatusOutcome::AuthenticatedViaEnv {
         server: "https://api.example.com".to_string(),
-        expires_at: Some(Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 0).unwrap()),
+        expires_at: Some("2020-01-01T00:00:00Z".parse().unwrap()),
         expired: true,
     }
 }
@@ -135,7 +134,7 @@ fn status_cache_expired_outcome() -> AuthStatusOutcome {
     AuthStatusOutcome::LoggedIn {
         server: "https://api.example.com".to_string(),
         user: Some("user@example.com".to_string()),
-        expires_at: Some(Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 0).unwrap()),
+        expires_at: Some("2020-01-01T00:00:00Z".parse().unwrap()),
         expired: true,
     }
 }

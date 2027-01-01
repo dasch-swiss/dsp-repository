@@ -115,9 +115,99 @@ async fn the_arrows_are_named_by_the_project_s_labels() {
     let (_assets, state) = fixture_with(labels).await;
     let body = page(&state, "/0003/Mit/chunk/1").await;
     assert!(
-        body.contains(r#"href="/0003/Mit/chunk/0" title="Zurück" aria-label="Zurück">←</a>"#),
+        body.contains(
+            r#"href="/0003/Mit/chunk/0" title="Zurück" aria-keyshortcuts="ArrowLeft" aria-label="Zurück">←</a>"#
+        ),
         "{body}"
     );
     let body = page(&state, "/0003/Mit/chunk/0").await;
-    assert!(body.contains(r#"title="Weiter" aria-label="Weiter">→</a>"#), "{body}");
+    assert!(
+        body.contains(r#"title="Weiter" aria-keyshortcuts="ArrowRight" aria-label="Weiter">→</a>"#),
+        "{body}"
+    );
+}
+
+fn reading_text(body: &str) -> &str {
+    let tag = &body[body.find(r#"<section class="reading-text""#).expect("reading text")..];
+    &tag[..=tag.find('>').expect("tag end")]
+}
+
+#[tokio::test]
+async fn the_arrow_keys_navigate_to_the_urls_of_prev_and_next_naming_the_text_as_focus() {
+    let (_assets, state) = fixture().await;
+    let first = page(&state, "/0003/Mit/chunk/0?elem=p&hi=true").await;
+    let tag = reading_text(&first);
+    assert!(
+        first.contains(r#"href="/0003/Mit/chunk/1?elem=p&amp;hi=true" title="Next" aria-keyshortcuts="ArrowRight""#),
+        "{first}"
+    );
+    assert!(
+        tag.contains("location.assign('/0003/Mit/chunk/1?elem=p&amp;hi=true&amp;focus=datei-reading-text')"),
+        "{tag}"
+    );
+    assert!(!tag.contains("ArrowLeft"), "no unit before the first: {tag}");
+    let last = page(&state, "/0003/Mit/chunk/1").await;
+    let tag = reading_text(&last);
+    assert!(
+        tag.contains("location.assign('/0003/Mit/chunk/0?focus=datei-reading-text')"),
+        "{tag}"
+    );
+    assert!(!tag.contains("ArrowRight"), "no unit after the last: {tag}");
+}
+
+#[tokio::test]
+async fn the_arrow_keys_act_only_on_the_reading_text_itself() {
+    let (_assets, state) = fixture().await;
+    let body = page(&state, "/0003/Mit/chunk/0").await;
+    assert_eq!(body.matches("data-on:keydown").count(), 1, "{body}");
+    let tag = reading_text(&body);
+    assert!(
+        tag.contains(r#" tabindex="0" data-on:keydown="evt.target === el &amp;&amp; "#),
+        "{tag}"
+    );
+}
+
+#[tokio::test]
+async fn the_reading_text_takes_focus_only_on_a_page_a_key_led_to() {
+    let (_assets, state) = fixture().await;
+    let plain = page(&state, "/0003/Mit/chunk/1").await;
+    assert!(!plain.contains("autofocus"), "{plain}");
+    let turned = page(&state, "/0003/Mit/chunk/1?focus=datei-reading-text").await;
+    assert!(reading_text(&turned).contains(" autofocus "), "{turned}");
+    assert_eq!(turned.matches("autofocus").count(), 1, "{turned}");
+    assert!(
+        turned.contains(r#"href="/0003/Mit/chunk/0""#),
+        "the links carry no focus: {turned}"
+    );
+}
+
+#[tokio::test]
+async fn the_reading_text_is_named_by_the_project_s_label_and_the_unit() {
+    let (_assets, state) = fixture().await;
+    let tag = page(&state, "/0003/Mit/chunk/0").await;
+    assert!(
+        reading_text(&tag).contains(r#" aria-label="Edition text: Chunk 1""#),
+        "{}",
+        reading_text(&tag)
+    );
+    let labels = UiLabels {
+        edition_text: Some("Editionstext".into()),
+        ..UiLabels::default()
+    };
+    let (_assets, state) = fixture_with(labels).await;
+    let tag = page(&state, "/0003/Ohne/chunk/0").await;
+    assert!(
+        reading_text(&tag).contains(r#" aria-label="Editionstext: Chunk 1""#),
+        "{}",
+        reading_text(&tag)
+    );
+}
+
+#[tokio::test]
+async fn a_hidden_unit_nav_binds_no_arrow_key() {
+    let (_assets, state) = fixture().await;
+    let body = page(&state, "/0003/Ohne/chunk/0?focus=datei-reading-text").await;
+    let tag = reading_text(&body);
+    assert!(!tag.contains("tabindex") && !tag.contains("autofocus"), "{tag}");
+    assert!(!body.contains("keydown"), "{body}");
 }

@@ -25,7 +25,7 @@ const UNCHANGED: &str = "/vre-bridge/overrides?notice=unchanged";
 const FLUSH: Duration = Duration::from_secs(10);
 
 /// `settings` with `stage`, a fully configured server no allowlist entry uses, beside `prod`.
-fn with_stage(mut settings: Settings) -> Settings {
+pub(crate) fn with_stage(mut settings: Settings) -> Settings {
     let prod = settings.servers.values().next().unwrap().clone();
     let stage = vre_bridge_core::ServerId::parse("stage").unwrap();
     settings.servers.insert(stage, prod);
@@ -234,12 +234,12 @@ async fn test_each_confirmation_names_its_change_whether_the_project_is_online_a
         (
             "/vre-bridge/overrides/confirm?action=add&shortcode=0803&server=stage",
             "Move 0803 to stage?",
-            "fetches 0803 from stage and replaces what is online. A restart drops this override (on stage at every merge to main, about twice a day), and the nightly run after it fetches 0803 from prod again.",
+            "fetches 0803 from stage and replaces what is online. A restart drops this override (on stage at every merge to main, about twice a day), and 0803 then comes from prod again.",
         ),
         (
             "/vre-bridge/overrides/confirm?action=remove&shortcode=0868",
             "Remove 0868?",
-            "takes 0868 offline and later deletes its data; a restart reverts it.",
+            "takes 0868 offline and later deletes its data; a restart reverts it, and fetches 0868 again if it is offline by then.",
         ),
     ] {
         let (status, out) = get(&bridge, uri).await;
@@ -445,7 +445,7 @@ async fn test_the_banner_shows_on_status_history_and_overrides_but_not_the_confi
     }
     let sentence = concat!(
         "This process runs a different allowlist than its environment ",
-        "(083C: prod › stage; added 0854 from stage; removed 0868); a restart reverts it."
+        "(083C: prod › stage; added 0854 from stage; removed 0868); a restart reverts it and, where needed, refreshes what was moved or removed."
     );
     let target = "0803=prod,083C=stage,0854=stage";
     for uri in ["/vre-bridge", "/vre-bridge/history", OVERRIDES] {

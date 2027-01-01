@@ -1,0 +1,13 @@
+{
+  "shortcode": "0001",
+  "iiif_base": "https://iiif.example.test",
+  "shipped": ["datei.toml", "file-mapping.json", "keller-images.toml", "tables/keller-scans.csv"],
+  "file_values": {
+    "http://rdfh.ch/0001/TEI": [
+      {"class": "http://www.knora.org/ontology/knora-base#TextFileValue", "internal_filename": "Abc.xml"}
+    ],
+    "http://rdfh.ch/0001/IMG": [
+      {"class": "http://www.knora.org/ontology/knora-base#StillImageFileValue", "internal_filename": "Def.jp2"}
+    ]
+  }
+}

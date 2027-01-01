@@ -588,7 +588,7 @@ Its consumers:
 
 1. the **narrowed-to-zero copy** (search and facet no-match) —
    `chrome::narrowed_to_zero_text`'s noun, via `resolve_class_plural` in
-   `SearchFragmentSurface::resolve` (`web/src/page.rs`); used as declared.
+   `Narrowing::resolve` (`web/src/page.rs`); used as declared.
 2. the **browse breadcrumb / eyebrow** — `resolve_class_plural_capitalized`
    (`render_browse_breadcrumb_for_page`, `web/src/page.rs`).
 3. the **`resource-detail` class crumb** —
@@ -2034,8 +2034,8 @@ default order: relabel the default row instead (Incunabula's "Nach Datum"
 is its relabelled default, not an `order-by key="date"`).
 
 - `key="…"` — **required**, the `?sort=` wire token. Must be non-empty and
-  use only `[a-z0-9-]` (`InvalidOrderKey`, hard-fail — the bin never
-  percent-decodes `?sort=`, so any other character would be form-encoded
+  use only `[a-z0-9-]` (`InvalidOrderKey`, hard-fail — `?sort=` is matched
+  without percent-decoding, so any other character would be form-encoded
   on submit and never match). Must not be a built-in token — `default`,
   `name`, `name-desc`, `class`, `id` (`ReservedOrderKey`, hard-fail) — and
   must be unique within the list (`DuplicateOrderKey`, hard-fail; the same
@@ -2837,6 +2837,19 @@ the rest land in Phase 5. See the "Validation" section of
   hard-fail (`IncompatibleFacetKind`). A `list`-kind facet requires
   `list_value` rows on the target class. *(Phase 5 — implemented for
   the `list` kind.)*
+- Facet property has a reserved name → hard-fail (`ReservedFacetProperty`),
+  whatever the data holds. The name is a query key and the `name` of the
+  facet's checkboxes, so two sorts of name are refused
+  (`RESERVED_FACET_PROPERTIES`; the message lists them all). The query keys
+  CPE reads: `accent`, `appearance`, `background`, `datastar`, `img`, `lang`,
+  `member`, `page`, `q`, `reset`, `sort`, `strip`, `typeface`, `view`. And the
+  properties of an HTML form that the page's scripts read or call on the
+  browse form, such as `elements`, `id`, `matches` and `attributes`, with
+  `submit`, which none reads but a later `form.submit()` would need:
+  a browser puts a form's fields before its own and inherited properties, so a
+  checkbox named `elements` hides `form.elements`, and the filters stop
+  working. A form property no script reads there (`title`, `name`, `role`,
+  `style`, `target`) is a legal facet name.
 - Facet property absent from the data entirely → hard-fail
   (`UnknownFacetProperty`). *(Phase 5 — implemented.)*
 - Facet property exists in the data but not on the target class →

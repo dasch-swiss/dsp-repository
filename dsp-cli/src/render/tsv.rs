@@ -21,13 +21,13 @@ use crate::render::value::{build_metadata_row, build_value_rows};
 use crate::render::vocabulary::{build_vocabulary_list_rows, build_vocabulary_rows};
 use crate::render::{
     AUTH_LOGIN_COLUMNS, AUTH_LOGOUT_COLUMNS, DATA_MODEL_DESCRIBE_COLUMNS, DATA_MODEL_STRUCTURE_COLUMNS,
-    DATA_MODELS_COLUMNS, DataModelListView, MetaContext, PROJECT_DUMP_COLUMNS, PROJECT_DUMP_DELETED_COLUMNS,
-    PROJECTS_COLUMNS, ProjectListView, QuoteMode, RESOURCE_DESCRIBE_COLUMNS, RESOURCE_DESCRIBE_VALUES_COLUMNS,
-    RESOURCE_DESCRIBE_VALUES_DEFAULT_COLUMNS, RESOURCE_LIST_COLUMNS, RESOURCE_TYPE_DESCRIBE_COLUMNS,
-    RESOURCE_TYPE_DESCRIBE_DEFAULT_COLUMNS, RESOURCE_TYPES_COLUMNS, RESOURCE_TYPES_DEFAULT_COLUMNS, Renderer,
-    ResourceListView, ResourceTypeListView, TableOptions, TableSpec, VOCABULARIES_COLUMNS,
-    VOCABULARIES_COUNTED_DEFAULT_COLUMNS, VOCABULARIES_DEFAULT_COLUMNS, VOCABULARY_DESCRIBE_COLUMNS,
-    VOCABULARY_DESCRIBE_DEFAULT_COLUMNS, VocabularyListView, render_table,
+    DATA_MODELS_COLUMNS, DataModelListView, MetaContext, PROJECT_DUMP_COLUMNS, PROJECT_DUMP_DEFAULT_COLUMNS,
+    PROJECT_DUMP_DELETED_COLUMNS, PROJECTS_COLUMNS, ProjectListView, QuoteMode, RESOURCE_DESCRIBE_COLUMNS,
+    RESOURCE_DESCRIBE_VALUES_COLUMNS, RESOURCE_DESCRIBE_VALUES_DEFAULT_COLUMNS, RESOURCE_LIST_COLUMNS,
+    RESOURCE_TYPE_DESCRIBE_COLUMNS, RESOURCE_TYPE_DESCRIBE_DEFAULT_COLUMNS, RESOURCE_TYPES_COLUMNS,
+    RESOURCE_TYPES_DEFAULT_COLUMNS, Renderer, ResourceListView, ResourceTypeListView, TableOptions, TableSpec,
+    VOCABULARIES_COLUMNS, VOCABULARIES_COUNTED_DEFAULT_COLUMNS, VOCABULARIES_DEFAULT_COLUMNS,
+    VOCABULARY_DESCRIBE_COLUMNS, VOCABULARY_DESCRIBE_DEFAULT_COLUMNS, VocabularyListView, render_table,
 };
 
 /// Renders output as tab-separated values with a header row.
@@ -98,7 +98,7 @@ impl Renderer for TsvRenderer {
     }
 
     fn auth_login(&mut self, outcome: &AuthLoginOutcome, _meta: &MetaContext) -> Result<(), Diagnostic> {
-        let expires = outcome.expires_at.map(|dt| dt.to_rfc3339()).unwrap_or_default();
+        let expires = outcome.expires_at.map(|at| at.to_string()).unwrap_or_default();
         let rows = vec![vec![
             outcome.server.clone(),
             outcome.user.clone(),
@@ -121,7 +121,7 @@ impl Renderer for TsvRenderer {
         let row = match outcome {
             AuthStatusOutcome::LoggedIn { server, user, expires_at, expired } => {
                 let user_str = user.as_deref().unwrap_or("").to_string();
-                let expires = expires_at.map(|dt| dt.to_rfc3339()).unwrap_or_default();
+                let expires = expires_at.map(|at| at.to_string()).unwrap_or_default();
                 let state = if *expired { "expired" } else { "logged_in" };
                 vec![server.clone(), user_str, expires, state.to_string()]
             }
@@ -129,7 +129,7 @@ impl Renderer for TsvRenderer {
             // expires_at rfc3339 or empty, state "logged_in"|"expired"). The source
             // is never a stdout column.
             AuthStatusOutcome::AuthenticatedViaEnv { server, expires_at, expired } => {
-                let expires = expires_at.map(|dt| dt.to_rfc3339()).unwrap_or_default();
+                let expires = expires_at.map(|at| at.to_string()).unwrap_or_default();
                 let state = if *expired { "expired" } else { "logged_in" };
                 vec![server.clone(), String::new(), expires, state.to_string()]
             }
@@ -173,7 +173,7 @@ impl Renderer for TsvRenderer {
 
     fn auth_set_token(&mut self, outcome: &AuthSetTokenOutcome, _meta: &MetaContext) -> Result<(), Diagnostic> {
         let user_str = outcome.user.as_deref().unwrap_or("").to_string();
-        let expires = outcome.expires_at.map(|dt| dt.to_rfc3339()).unwrap_or_default();
+        let expires = outcome.expires_at.map(|at| at.to_string()).unwrap_or_default();
         let rows = vec![vec![
             outcome.server.clone(),
             user_str,
@@ -193,14 +193,15 @@ impl Renderer for TsvRenderer {
     }
 
     fn project_dump(&mut self, outcome: &DumpOutcome, _meta: &MetaContext) -> Result<(), Diagnostic> {
-        // TSV format: path only; cleanup disclosure is omitted (prose/json only).
-        // reused/created_at are also prose/json only.
-        let rows = vec![vec![outcome.path.display().to_string()]];
+        let rows = vec![vec![
+            outcome.path.display().to_string(),
+            outcome.includes_admin.to_string(),
+        ]];
         let projected = self.options.projected();
         let spec = TableSpec {
             all_columns: PROJECT_DUMP_COLUMNS,
             rows: &rows,
-            default_columns: None,
+            default_columns: Some(PROJECT_DUMP_DEFAULT_COLUMNS),
             projected,
             quote: QuoteMode::Tsv,
             header: self.options.header,

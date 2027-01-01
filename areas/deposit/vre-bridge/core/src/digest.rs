@@ -14,12 +14,13 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 use shared_names::is_file_name;
+use shared_stand_in::{FILE_MANIFEST, RIGHTS_RECORD_FILE};
 
 /// File names a `media` generation reserves for what the bridge writes itself; no shipped input
-/// may have one, in any case and at any depth. `vre-bridge-store`'s `RIGHTS_RECORD_FILE` is the
-/// first; a new file the bridge writes into a generation's root is added here. A stored file may
-/// not take DaTEI's `file-layout.xml` either (`FILE_LAYOUT` in `datei.rs`).
-pub const RESERVED_NAMES: [&str; 2] = ["access-rights.json", crate::FILE_MANIFEST];
+/// may have one, in any case and at any depth. A new file the bridge writes into a generation's
+/// root is added here. A stored file may not take DaTEI's `file-layout.xml` either (`FILE_LAYOUT`
+/// in `datei.rs`).
+pub const RESERVED_NAMES: [&str; 2] = [RIGHTS_RECORD_FILE, FILE_MANIFEST];
 
 /// A shipped input the bridge cannot use: a configuration error. Paths are relative to the
 /// project's inputs directory (`.` for the directory itself).

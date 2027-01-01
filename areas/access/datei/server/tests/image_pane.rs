@@ -76,7 +76,7 @@ async fn test_pane_sits_once_beside_the_text_outside_the_edition() {
         .await;
     let panes = select(
         &html,
-        ".reading-body > .datei-reading-split > .edition + aside.datei-image-pane",
+        ".reading-body > .datei-reading-split > .reading-text + aside.datei-image-pane",
     );
     assert_eq!(panes.len(), 1, "{}", html.html());
     let pane = panes[0].value();
@@ -91,7 +91,12 @@ async fn test_pane_sits_once_beside_the_text_outside_the_edition() {
 #[tokio::test]
 async fn test_view_without_viewers_keeps_the_text_beside_the_drawer() {
     let html = Screen::new(&exported()).get("/datei/0001/main/chunk/0").await;
-    assert_eq!(select(&html, ".reading-body > .edition").len(), 1, "{}", html.html());
+    assert_eq!(
+        select(&html, ".reading-body > .reading-text > .edition").len(),
+        1,
+        "{}",
+        html.html()
+    );
 }
 
 #[tokio::test]

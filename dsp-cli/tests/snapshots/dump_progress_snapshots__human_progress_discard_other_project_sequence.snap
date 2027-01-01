@@ -1,7 +1,7 @@
 ---
-source: tests/dump_progress_snapshots.rs
+source: dsp-cli/tests/dump_progress_snapshots.rs
 expression: out
 ---
-⚠ Discarding the existing dump for a different project (http://rdfh.ch/projects/0002) — the DSP-API holds one dump server-wide.
+⚠ Discarding the existing dump for a different project (http://rdfh.ch/projects/0002) — this server holds one dump at a time.
 Triggered dump new-dump-xyz.
 Downloading…

@@ -6,6 +6,7 @@
 
 pub mod annotation;
 pub mod breadcrumb;
+pub mod browse_form;
 pub mod compound_viewer;
 pub mod context;
 pub mod data_entries;

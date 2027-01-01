@@ -23,6 +23,8 @@ pub enum Status<'a> {
         running: Option<Running<'a>>,
         /// Why a member's refresh did not start, from the redirect after it.
         notice: Option<Notice<'a>>,
+        /// The projects still outdated since the refresh at start was skipped; empty shows nothing.
+        skipped_at_start: &'a [String],
         /// One row per allowlisted project, in allowlist order.
         projects: &'a [ProjectRow<'a>],
         /// The shortcode directories the allowlist no longer names, sorted.
@@ -61,6 +63,8 @@ pub enum Storage {
 pub enum Running<'a> {
     /// A nightly run since `since` (`06:00`, UTC), at `project` while it refreshes one.
     Nightly { since: &'a str, project: Option<&'a str> },
+    /// The refresh at the bridge's start since `since`, at `project` while it refreshes one.
+    Start { since: &'a str, project: Option<&'a str> },
     /// A member's refresh of `project` since `since` (`10:42`, UTC), started by `name`.
     Page { since: &'a str, project: &'a str, name: &'a str },
 }
@@ -117,12 +121,14 @@ pub struct ProjectRow<'a> {
     /// The last write of what is online; `None` reads "Never".
     pub last_updated: Option<Updated<'a>>,
     pub size: Size,
+    pub left_out: LeftOut,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
     Online,
     Offline,
+    Empty,
     Refreshing,
     Unreadable,
 }
@@ -171,6 +177,13 @@ pub enum Size {
     Bytes(u64),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeftOut {
+    NothingOnline,
+    NotKnown,
+    Counted { resources: u64, values: u64 },
+}
+
 /// The status page; titled "Status" whether the bridge is active or not.
 #[must_use]
 pub fn page(frame: &Frame<'_>, status: Status<'_>) -> Markup {
@@ -180,11 +193,22 @@ pub fn page(frame: &Frame<'_>, status: Status<'_>) -> Markup {
             storage,
             running,
             notice,
+            skipped_at_start,
             projects,
             pending_removal,
             history,
             drift,
-        } => active(next_run, storage, running, notice, projects, pending_removal, history, drift),
+        } => active(
+            next_run,
+            storage,
+            running,
+            notice,
+            skipped_at_start,
+            projects,
+            pending_removal,
+            history,
+            drift,
+        ),
         Status::Inactive { reason } => inactive(reason),
     };
     render(frame, "Status", frame.nav(), content)
@@ -196,6 +220,7 @@ fn active(
     storage: Storage,
     running: Option<Running<'_>>,
     notice: Option<Notice<'_>>,
+    skipped_at_start: &[String],
     projects: &[ProjectRow<'_>],
     pending_removal: &[String],
     history: Result<&[Entry<'_>], NoHistory>,
@@ -228,6 +253,13 @@ fn active(
                 ({
                     alert(running_line(running))
                         .variant(AlertVariant::Info)
+                        .class("!mb-0")
+                })
+            }
+            @if !skipped_at_start.is_empty() {
+                ({
+                    alert(skipped_line(skipped_at_start))
+                        .variant(AlertVariant::Warning)
                         .class("!mb-0")
                 })
             }
@@ -303,6 +335,19 @@ fn storage_bar(storage: Storage) -> Markup {
     }
 }
 
+fn skipped_line(projects: &[String]) -> String {
+    let them = if projects.len() == 1 {
+        "the project"
+    } else {
+        "these projects"
+    };
+    format!(
+        "The refresh at the bridge's start was skipped, because the last three did not finish. The published data of \
+         {} may be out of step with the running version. Refresh {them} below, or wait for the nightly run.",
+        projects.join(", ")
+    )
+}
+
 /// What runs, and that Refresh is available again when it ends.
 fn running_line(running: Running<'_>) -> String {
     let what = match running {
@@ -310,6 +355,12 @@ fn running_line(running: Running<'_>) -> String {
             format!("Nightly run since {since} UTC, now at {project}.")
         }
         Running::Nightly { since, project: None } => format!("Nightly run since {since} UTC."),
+        Running::Start { since, project: Some(project) } => {
+            format!("Refresh after the bridge's start, running since {since} UTC, now at {project}.")
+        }
+        Running::Start { since, project: None } => {
+            format!("Refresh after the bridge's start, running since {since} UTC.")
+        }
         Running::Page { since, project, name } => format!("Refreshing {project} since {since} UTC ({name})."),
     };
     format!("{what} Refresh is available again when it ends.")
@@ -327,6 +378,7 @@ fn projects_table(projects: &[ProjectRow<'_>], refresh: bool) -> Markup {
             (table_head_cell("State"))
             (table_head_cell("Last updated"))
             (table_head_cell("Size"))
+            (table_head_cell("Left out"))
             (table_head_cell(actions))
         }
     };
@@ -338,8 +390,9 @@ fn projects_table(projects: &[ProjectRow<'_>], refresh: bool) -> Markup {
                 }
                 (table_cell(row.server))
                 (table_cell(state_cell(row)))
-                (table_cell(updated_cell(row.last_updated)))
+                (table_cell(updated_cell(row)))
                 (table_cell(size_cell(row.size)))
+                (table_cell(left_out_cell(row.left_out)))
                 @if refresh { (table_cell(refresh_form(row.shortcode))) } @else { (table_cell("")) }
             }
         }
@@ -365,6 +418,7 @@ fn state_cell(row: &ProjectRow<'_>) -> Markup {
     let (word, dot, text) = match row.state {
         State::Online => ("Online", "bg-success-600", "text-neutral-900"),
         State::Offline => ("Offline", "bg-neutral-400", "text-neutral-900"),
+        State::Empty => ("Empty", "bg-neutral-400", "text-neutral-900"),
         State::Refreshing => ("Refreshing", "bg-primary-600", "text-neutral-900"),
         State::Unreadable => ("Unreadable", "bg-danger-600", "text-danger-700"),
     };
@@ -374,6 +428,9 @@ fn state_cell(row: &ProjectRow<'_>) -> Markup {
                 span class={ "size-2 rounded-full " (dot) } aria-hidden="true" {}
                 (word)
             }
+            @if row.state == State::Empty {
+                span class="text-sm text-neutral-600" { "Nothing in the project is public" }
+            }
             @if let Some(last) = row.last_refresh {
                 span class="text-sm text-danger-700" { (last.last_line()) }
             }
@@ -381,13 +438,16 @@ fn state_cell(row: &ProjectRow<'_>) -> Markup {
     }
 }
 
-fn updated_cell(updated: Option<Updated<'_>>) -> Markup {
-    match updated {
+fn updated_cell(row: &ProjectRow<'_>) -> Markup {
+    match row.last_updated {
         Some(updated) => html! {
             time datetime=(updated.datetime) title=(updated.utc) {
                 (relative(updated.ago_secs))
                 span class="sr-only" { " (" (updated.utc) ")" }
             }
+        },
+        None if row.state == State::Empty => html! {
+            span class=(MUTED) { "Nothing online" }
         },
         None => html! {
             span class=(MUTED) { "Never" }
@@ -406,6 +466,34 @@ fn size_cell(size: Size) -> Markup {
         Size::NotMeasured => html! {
             span class=(MUTED) { "Not measured" }
         },
+    }
+}
+
+fn left_out_cell(left_out: LeftOut) -> Markup {
+    let counted = |n: u64, what: &str| match n {
+        0 => None,
+        1 => Some(format!("1 {what}")),
+        n => Some(format!("{n} {what}s")),
+    };
+    match left_out {
+        LeftOut::NothingOnline => html! {
+            span class=(MUTED) { "Nothing online" }
+        },
+        LeftOut::NotKnown => html! {
+            span class=(MUTED) { "Not known" }
+        },
+        LeftOut::Counted { resources: 0, values: 0 } => html! {
+            span class=(MUTED) { "None" }
+        },
+        LeftOut::Counted { resources, values } => {
+            let parts: Vec<String> = [counted(resources, "resource"), counted(values, "value")]
+                .into_iter()
+                .flatten()
+                .collect();
+            html! {
+                (parts.join(", "))
+            }
+        }
     }
 }
 
@@ -477,6 +565,7 @@ mod tests {
             datetime: "2026-12-15T06:05:00Z",
         }),
         size: Size::Bytes(2_405_181_686),
+        left_out: LeftOut::Counted { resources: 0, values: 0 },
     };
 
     fn active_page(projects: &[ProjectRow<'_>], running: Option<Running<'_>>, pending: &[String]) -> String {
@@ -485,6 +574,7 @@ mod tests {
             storage: Storage::Used { used: 38, total: 100 },
             running,
             notice: None,
+            skipped_at_start: &[],
             projects,
             pending_removal: pending,
             history: Ok(&[]),
@@ -499,6 +589,7 @@ mod tests {
             storage: Storage::Unreadable,
             running: None,
             notice: None,
+            skipped_at_start: &[],
             projects: &[],
             pending_removal: &[],
             history,
@@ -568,12 +659,40 @@ mod tests {
     }
 
     #[test]
+    fn test_left_out_is_counted_in_words_none_or_not_known() {
+        let counted = |resources, values| LeftOut::Counted { resources, values };
+        for (left_out, shown) in [
+            (counted(0, 0), r#"<span class="text-neutral-600">None</span>"#),
+            (counted(1, 0), "1 resource"),
+            (counted(0, 1), "1 value"),
+            (counted(2, 0), "2 resources"),
+            (counted(0, 5), "5 values"),
+            (counted(1, 1), "1 resource, 1 value"),
+            (counted(2, 5), "2 resources, 5 values"),
+            (LeftOut::NotKnown, r#"<span class="text-neutral-600">Not known</span>"#),
+        ] {
+            let out = active_page(&[ProjectRow { left_out, ..ONLINE }], None, &[]);
+            assert!(
+                out.contains(&format!(r#"2.24 GiB</td><td class="data-table-cell">{shown}</td>"#)),
+                "{left_out:?}: {out}"
+            );
+        }
+        let offline = ProjectRow { left_out: LeftOut::NothingOnline, ..ONLINE };
+        let out = active_page(&[offline], None, &[]);
+        assert!(
+            out.contains(r#"<td class="data-table-cell"><span class="text-neutral-600">Nothing online</span></td>"#),
+            "{out}"
+        );
+    }
+
+    #[test]
     fn test_active_page_without_a_next_run_omits_it() {
         let status = Status::Active {
             next_run: None,
             storage: Storage::Unreadable,
             running: None,
             notice: None,
+            skipped_at_start: &[],
             projects: &[],
             pending_removal: &[],
             history: Ok(&[]),
@@ -589,6 +708,7 @@ mod tests {
             storage,
             running: None,
             notice: None,
+            skipped_at_start: &[],
             projects: &[],
             pending_removal: &[],
             history: Ok(&[]),
@@ -665,7 +785,7 @@ mod tests {
     }
 
     #[test]
-    fn test_the_projects_table_has_six_columns_the_last_sr_only() {
+    fn test_the_projects_table_has_seven_columns_the_last_sr_only() {
         let out = active_page(&[ONLINE], None, &[]);
         assert!(out.contains(r#"<h2 id="projects-h""#), "{out}");
         assert!(out.contains(r#"<caption class="sr-only">Projects</caption>"#), "{out}");
@@ -684,6 +804,7 @@ mod tests {
                 "State",
                 "Last updated",
                 "Size",
+                "Left out",
                 r#"<span class="sr-only">Actions</span>"#
             ]
         );
@@ -727,6 +848,7 @@ mod tests {
         for (state, word) in [
             (State::Online, "Online"),
             (State::Offline, "Offline"),
+            (State::Empty, "Empty"),
             (State::Refreshing, "Refreshing"),
             (State::Unreadable, "Unreadable"),
         ] {
@@ -736,6 +858,29 @@ mod tests {
                 "{word}: {out}"
             );
         }
+    }
+
+    #[test]
+    fn test_an_empty_project_says_so_in_plain_words_without_an_error_colour() {
+        let empty = ProjectRow {
+            state: State::Empty,
+            last_updated: None,
+            size: Size::None,
+            left_out: LeftOut::Counted { resources: 3, values: 0 },
+            ..ONLINE
+        };
+        let out = active_page(&[empty, ProjectRow { shortcode: "081C", ..ONLINE }], None, &[]);
+        let shown = row_of(&out, "0803");
+        assert!(
+            shown.contains(r#"<span class="text-sm text-neutral-600">Nothing in the project is public</span>"#),
+            "{shown}"
+        );
+        assert!(
+            shown.contains(">3 resources</td>") && shown.contains(">Nothing online</span>"),
+            "{shown}"
+        );
+        assert!(!shown.contains("danger") && !shown.contains("Never"), "{shown}");
+        assert!(!row_of(&out, "081C").contains("Nothing in the project"), "{out}");
     }
 
     #[test]
@@ -761,6 +906,23 @@ mod tests {
     }
 
     #[test]
+    fn test_the_running_line_names_the_refresh_at_start_and_its_project() {
+        for (project, line) in [
+            (
+                Some("0803"),
+                "Refresh after the bridge's start, running since 10:40 UTC, now at 0803.",
+            ),
+            (None, "Refresh after the bridge's start, running since 10:40 UTC."),
+        ] {
+            let out = active_page(&[ONLINE], Some(Running::Start { since: "10:40", project }), &[]);
+            assert!(
+                out.contains(&format!("{line} Refresh is available again when it ends.")),
+                "{out}"
+            );
+        }
+    }
+
+    #[test]
     fn test_idle_each_row_has_a_compact_secondary_refresh_button_posting_to_its_route() {
         let other = ProjectRow { shortcode: "081C", ..ONLINE };
         let out = active_page(&[ONLINE, other], None, &[]);
@@ -783,6 +945,7 @@ mod tests {
     fn test_while_anything_runs_no_row_has_a_refresh_button() {
         for running in [
             Running::Nightly { since: "06:00", project: None },
+            Running::Start { since: "10:40", project: None },
             Running::Page { since: "10:42", project: "0803", name: "Lea Meier" },
         ] {
             let out = active_page(&[ONLINE], Some(running), &[]);
@@ -804,12 +967,38 @@ mod tests {
         assert!(!out.contains("<b>Lea</b>"), "the name is escaped: {out}");
     }
 
+    #[test]
+    fn test_a_skipped_refresh_at_start_is_one_warning_naming_the_projects() {
+        for (projects, named, them) in [
+            (&["0803"][..], "0803", "Refresh the project below"),
+            (&["0803", "0868"][..], "0803, 0868", "Refresh these projects below"),
+        ] {
+            let skipped: Vec<String> = projects.iter().map(|&project| project.to_owned()).collect();
+            let status = Status::Active {
+                next_run: Some(NEXT),
+                storage: Storage::Unreadable,
+                running: None,
+                notice: None,
+                skipped_at_start: &skipped,
+                projects: &[ONLINE],
+                pending_removal: &[],
+                history: Ok(&[]),
+                drift: None,
+            };
+            let out = page(&FRAME, status).into_string();
+            assert_eq!(out.matches("alert-warning").count(), 1, "{out}");
+            assert!(out.contains(&format!("published data of {named} may")), "{out}");
+            assert!(out.contains(them), "{out}");
+        }
+    }
+
     fn with_notice(notice: Notice<'_>) -> String {
         let status = Status::Active {
             next_run: Some(NEXT),
             storage: Storage::Unreadable,
             running: None,
             notice: Some(notice),
+            skipped_at_start: &[],
             projects: &[ONLINE],
             pending_removal: &[],
             history: Ok(&[]),

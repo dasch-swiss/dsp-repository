@@ -40,7 +40,7 @@ The editor's routes are one table in `web/src/routes.rs`, which `Editor::router`
   the route-table test fails for a route outside the base. The deposit host is the area's own: a shared origin would
   defeat the `Sec-Fetch-Site` CSRF control.
 - **The root declares no capability route.** `build_router` merges `Editor::router()`, `Identity::router()` and the VRE bridge's `VreBridge::router()` before the OTel layers, so every page is traced and under the CSRF layer.
-- **The traced/untraced split is positional.** `/healthz` and `/telemetry/collect` are declared in `build_app` *after* `build_router`'s `.layer()` calls. Moving one line silently mints a span per liveness probe; tests pin it.
+- **The traced/untraced split is positional.** `/healthz`, `/version` and `/telemetry/collect` are declared in `build_app` *after* `build_router`'s `.layer()` calls. Moving one line silently mints a span per liveness probe; tests pin it.
 - **Machine-facing routes live under `/api/v1/`.** Everything else is a browser route serving the page shell. An `/api/v1` route returns JSON or a bare status with a plain-text body, never HTML, because its callers are CI jobs and scripts; it is declared in `web/src/routes.rs`, which the root wraps in the OTel layers, so it is traced, and it is unauthenticated, never read by session cookie.
 
 ### Authorization

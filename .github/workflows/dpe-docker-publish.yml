@@ -32,6 +32,8 @@ jobs:
         run: echo "tag=$(git describe --tags --match 'v*' | sed 's/^v//')" >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/docker-publish
+        env:
+          ACCESS_VERSION: ${{ steps.tag.outputs.tag }}
         with:
           target: //areas/access/server:image_push
           tag: ${{ steps.tag.outputs.tag }}

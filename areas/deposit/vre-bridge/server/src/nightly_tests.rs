@@ -369,3 +369,52 @@ async fn test_a_project_removed_by_override_leaves_the_ledger_at_the_next_run() 
     assert_eq!(active.ledger.get("0854"), None);
     assert!(active.ledger.get("0803").is_some());
 }
+
+#[tokio::test]
+async fn test_a_listed_change_without_another_output_is_written_on_every_day_but_a_sunday() {
+    let dirs = Dirs::new();
+    let (bridge, vre, _, recording) = bridge(&dirs, "0803=prod", |clock| {
+        FakeVre::new(clock).plays("0803", Plays::Dump(public_dump()))
+    });
+    for (date, outcome) in [
+        ("2026-11-22", "refreshed"),
+        ("2026-11-28", "refreshed"),
+        ("2026-11-29", "unchanged"),
+        ("2026-11-30", "refreshed"),
+    ] {
+        let before = dirs.token_bytes("0803");
+        let exports = vre.calls_of("export").len();
+
+        bridge.active().nightly_run(date.parse().unwrap()).await;
+
+        assert_eq!(recording.outcomes().last().unwrap().1, outcome, "{date}");
+        assert_eq!(dirs.token_bytes("0803") == before, outcome == "unchanged", "{date}");
+        assert_eq!(vre.calls_of("export").len(), exports + 1, "{date}");
+    }
+}
+
+#[tokio::test]
+async fn test_a_page_or_operators_refresh_on_a_sunday_writes_the_same_output_again() {
+    let dirs = Dirs::new();
+    let clock = Arc::new(FakeClock::at("2026-11-22T12:00:00Z"));
+    let vre = Arc::new(FakeVre::new(Arc::clone(&clock)).plays("0803", Plays::Dump(public_dump())));
+    let recording = Arc::new(Recording::default());
+    let bridge = dirs.bridge(dirs.settings("0803=prod"), vre, recording.clone(), clock);
+    bridge.active().nightly_run("2026-11-22".parse().unwrap()).await;
+    let first = dirs.token_bytes("0803");
+
+    assert_eq!(bridge.operator_refresh("0803").await, ExitCode::SUCCESS);
+    let second = dirs.token_bytes("0803");
+    let uri = "/vre-bridge/projects/0803/refresh";
+    crate::web_tests::send(&crate::web_tests::app(&bridge), "POST", uri, "staff-only").await;
+    for _ in 0..1_000 {
+        if recording.reports().len() == 3 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+
+    assert_eq!(recording.outcomes(), vec![("0803".to_owned(), "refreshed"); 3]);
+    assert_ne!(second, first);
+    assert_ne!(dirs.token_bytes("0803"), second);
+}

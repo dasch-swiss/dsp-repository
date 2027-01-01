@@ -14,9 +14,6 @@ use crate::RESERVED_NAMES;
 /// The file mapping's name among a project's shipped inputs.
 pub const FILE_MAPPING: &str = "file-mapping.json";
 
-/// The file manifest's name in a `media` generation.
-pub const FILE_MANIFEST: &str = "file-manifest.json";
-
 /// DaTEI's file layout, a shipped input no stored file may take even where a project does not
 /// ship it; the other names no stored file may take are [`RESERVED_NAMES`].
 const FILE_LAYOUT: &str = "file-layout.xml";

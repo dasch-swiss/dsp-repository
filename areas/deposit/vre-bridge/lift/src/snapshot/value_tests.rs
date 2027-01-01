@@ -10,6 +10,7 @@ use super::value::{self, ValueKind};
 use super::violations::{Rule, Violations};
 use super::writer::Snapshot;
 use super::{Stats, vocab};
+use crate::links::LeftOutTargets;
 use crate::model::{self, kb, nn};
 
 const GRAPH: &str = "<urn:dsp:project:0803>";
@@ -462,6 +463,7 @@ fn a_uuid_that_is_empty_or_not_base64url_is_a_violation_and_mints_no_node() {
             entry,
             ValueKind::Text,
             &LiveLists::none(),
+            &LeftOutTargets::default(),
             &mut snapshot,
             &mut Stats::default(),
             &mut violations,

@@ -81,7 +81,7 @@ answer sets that header itself:
 | `Content-Security-Policy` | `base-uri 'self'; object-src 'none'` |
 
 Neither directive restricts scripts, styles, images or connections, so no page depends on them to render.
-`/healthz` and `POST /telemetry/collect` carry neither. CPE's SVG files set their own, script-blocking policy
+`/healthz`, `/version` and `POST /telemetry/collect` carry neither. CPE's SVG files set their own, script-blocking policy
 ([CPE Operations](../cpe/operations.md#what-is-served)). DPE's files under `public/` get the page policy.
 There is no report-only or enforcing page policy yet: it waits on where violation reports go.
 
@@ -175,6 +175,15 @@ Neither stops a crawler that ignores both; the reverse proxy's rate limit is the
 - **Purpose**: Lightweight probe for Traefik/load balancers. Does not render any page.
 - **CPE**: the probe answers as soon as the port is bound, before CPE's projects are loaded, and says nothing
   about them.
+
+## Version
+
+- **Endpoint**: `GET /version`
+- **Response**: `200 OK`, the build version as `text/plain`, with `Cache-Control: no-store`: the image tag's `git describe`
+  form on `main` (`0.9.3-50-g5463fbf0`), the release's version on a release, `pr-<N>-<sha7>` on a preview, `dev` in an
+  unstamped build ([Version stamping](../bazel.md#version-stamping)). One value for the whole binary: DPE, CPE and DaTEI.
+- **Access**: public, untraced, like `/healthz`. Neither `CPE_BASE` nor `DATEI_BASE` can take it over: under a CPE base of
+  `/version` the route keeps its answer, and a DaTEI base equal to or under `/version` is refused.
 
 ## Data Volume
 

@@ -6,7 +6,7 @@ Developer guide for working with DPE's observability instrumentation.
 
 DPE uses [OpenTelemetry](https://opentelemetry.io/) for distributed tracing, metrics, and structured logging. The telemetry pipeline has two halves:
 
-- **Server-side**: OTel-native tracing via `axum-tracing-opentelemetry` middleware. Every HTTP request (except `/healthz`) produces W3C-compliant spans exported via OTLP.
+- **Server-side**: OTel-native tracing via `axum-tracing-opentelemetry` middleware. Every HTTP request (except `/healthz`, `/version` and `POST /telemetry/collect`) produces W3C-compliant spans exported via OTLP.
 - **Client-side**: A lightweight JavaScript module (`telemetry.js`) captures Core Web Vitals, JS errors, Long Animation Frames, and navigation timing. Signals are sent via `navigator.sendBeacon` to a server-side collector (`POST /telemetry/collect`), which converts them into OTel metrics and structured logs flowing through the same OTLP pipeline.
 
 Trace correlation between server and client uses the W3C `traceparent` standard: the server renders a `<meta name="traceparent">` tag in the HTML shell, and the client includes it in every beacon payload.

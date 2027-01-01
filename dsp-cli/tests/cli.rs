@@ -479,6 +479,16 @@ fn dump_delete_with_skip_assets_exits_usage() {
 }
 
 #[test]
+fn dump_delete_with_include_admin_exits_usage() {
+    dsp()
+        .args(["vre", "project", "dump", "--delete", "--include-admin"])
+        .env_remove("DSP_SERVER")
+        .assert()
+        .failure()
+        .code(2);
+}
+
+#[test]
 fn dump_delete_with_force_exits_usage() {
     // --delete conflicts_with_all includes "force"; clap rejects at parse time.
     dsp()

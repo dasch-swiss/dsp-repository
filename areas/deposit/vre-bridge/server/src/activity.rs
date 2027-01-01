@@ -13,16 +13,27 @@ pub(crate) enum Activity {
     #[default]
     Idle,
     /// A nightly run that holds the lock, and the project it refreshes, if any.
-    Nightly { since: DateTime<Utc>, project: Option<String> },
+    Nightly {
+        since: DateTime<Utc>,
+        project: Option<String>,
+    },
+    Start {
+        since: DateTime<Utc>,
+        project: Option<String>,
+    },
     /// A member's refresh of `project` from the page, started by the member named `name`.
-    Page { since: DateTime<Utc>, project: String, name: String },
+    Page {
+        since: DateTime<Utc>,
+        project: String,
+        name: String,
+    },
 }
 
 impl Activity {
     /// When what runs started; `None` when idle.
     pub(crate) fn since(&self) -> Option<DateTime<Utc>> {
         match self {
-            Self::Nightly { since, .. } | Self::Page { since, .. } => Some(*since),
+            Self::Nightly { since, .. } | Self::Start { since, .. } | Self::Page { since, .. } => Some(*since),
             Self::Idle => None,
         }
     }
@@ -81,6 +92,10 @@ impl Active {
         self.running(lock, Activity::Nightly { since: self.clock.now(), project: None })
     }
 
+    pub(crate) fn start_running(&self, lock: Arc<Lock>) -> Held {
+        self.running(lock, Activity::Start { since: self.clock.now(), project: None })
+    }
+
     /// Marks a member's page refresh of `project`, which holds `lock`, as running from now until
     /// the result drops.
     pub(crate) fn page_running(&self, lock: Arc<Lock>, project: &str, name: &str) -> Held {
@@ -92,10 +107,10 @@ impl Active {
         self.running(lock, page)
     }
 
-    /// The project the running nightly run refreshes now, `None` between projects.
-    pub(crate) fn nightly_at(&self, now_at: Option<&str>) {
+    /// The project the nightly run or the refresh at start refreshes now, `None` between projects.
+    pub(crate) fn now_at(&self, now_at: Option<&str>) {
         let mut current = self.activity.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Activity::Nightly { project, .. } = &mut current.activity {
+        if let Activity::Nightly { project, .. } | Activity::Start { project, .. } = &mut current.activity {
             *project = now_at.map(str::to_owned);
         }
     }

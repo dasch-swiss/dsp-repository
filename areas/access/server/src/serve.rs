@@ -228,6 +228,10 @@ fn assemble(capabilities: Router) -> Router {
         // Routes declared AFTER .layer() calls are NOT wrapped by those layers.
         .route("/healthz", get(|| async { StatusCode::OK }))
         .route(
+            "/version",
+            get(|| async { ([(header::CACHE_CONTROL, "no-store")], access_version::VERSION) }),
+        )
+        .route(
             "/telemetry/collect",
             // "dpe" names the OTel instrumentation scope (`dpe.browser`) the
             // dashboards filter on: DPE's telemetry identity, not this crate's
@@ -333,7 +337,7 @@ fn activate_in_background(
 
 /// The paths DaTEI's base may neither be nor sit under: DPE's, the binary's own routes and the ARK
 /// resolver's.
-const NOT_DATEIS: [&str; 4] = ["/dpe", "/healthz", "/telemetry", "/ark:"];
+const NOT_DATEIS: [&str; 5] = ["/dpe", "/healthz", "/version", "/telemetry", "/ark:"];
 
 /// Why DaTEI may not be mounted at `base` beside CPE at `cpe_base` (empty: no CPE), or `None`.
 fn datei_base_refusal(base: &str, cpe_base: &str) -> Option<String> {
@@ -903,11 +907,13 @@ remodel {
         let (_folder, cpe) = things_and_offline(BASE);
         let router = app(&dpe(), &cpe);
 
-        assert_eq!(
-            traceparent_header_of(router.clone(), "/healthz").await,
-            None,
-            "/healthz is declared after the OTel layers"
-        );
+        for uri in ["/healthz", "/version"] {
+            assert_eq!(
+                traceparent_header_of(router.clone(), uri).await,
+                None,
+                "{uri} is declared after the OTel layers"
+            );
+        }
         assert!(
             traceparent_header_of(router.clone(), "/dpe/projects").await.is_some(),
             "a DPE page is declared before the OTel layers"
@@ -1564,20 +1570,6 @@ remodel {
         );
     }
 
-    /// Copies the directories and regular files below `from` to `to`.
-    fn copy_tree(from: &Path, to: &Path) {
-        std::fs::create_dir_all(to).expect("the directory is created");
-        for entry in std::fs::read_dir(from).expect("the directory is readable") {
-            let entry = entry.expect("the entry is readable");
-            let target = to.join(entry.file_name());
-            if entry.file_type().expect("the entry's type is readable").is_dir() {
-                copy_tree(&entry.path(), &target);
-            } else {
-                std::fs::copy(entry.path(), &target).expect("the file is copied");
-            }
-        }
-    }
-
     /// Writes `bytes` as `path` by a rename, so a reader never sees half of it.
     fn replace_file(path: &Path, bytes: &str) {
         let temporary = path.with_extension("tmp");
@@ -1585,21 +1577,55 @@ remodel {
         std::fs::rename(&temporary, path).expect("the file is renamed");
     }
 
-    /// 0803's data is replaced under a running CPE as the VRE bridge replaces it: a generation
+    fn things_quads(name: &str) -> String {
+        const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+        const DAO: &str = "https://ontology.dasch.swiss/dao#";
+        const THINGS_ONTOLOGY: &str = "http://www.knora.org/ontology/0001/things#";
+        let lamp = "<http://rdfh.ch/0001/lamp>";
+        let value = "<urn:dsp:value:v1>";
+        [
+            format!("{lamp} <{RDF}type> <{DAO}Resource>"),
+            format!("{lamp} <{DAO}sourceClass> <{THINGS_ONTOLOGY}Thing>"),
+            format!("{lamp} <http://www.w3.org/2000/01/rdf-schema#label> \"{name}\""),
+            format!("{lamp} <{THINGS_ONTOLOGY}hasName> {value}"),
+            format!("{value} <{RDF}type> <{DAO}Value>"),
+            format!("{value} <{RDF}value> \"{name}\""),
+            format!("{value} <{DAO}sourceProperty> <{THINGS_ONTOLOGY}hasName>"),
+            format!("{value} <{DAO}valueHasOrder> \"0\"^^<http://www.w3.org/2001/XMLSchema#integer>"),
+            format!("{value} <{DAO}valueHasUUID> \"v1\""),
+        ]
+        .map(|triple| format!("{triple} <urn:dsp:project:0001> .\n"))
+        .concat()
+    }
+
+    /// A project's data is replaced under a running CPE as the VRE bridge replaces it: a generation
     /// written beside the served one in both subtrees, then the `media` token, then the `sync` one.
     /// The token is written from the format by hand, as this crate does not see `shared-stand-in`.
     #[tokio::test]
-    async fn cpe_serves_a_replaced_generation_of_0803_without_a_restart() {
-        const SERVED: &str = "20261007T000000Z-00000000";
-        const REPLACING: &str = "20261120T000000Z-00000001";
-        const LABEL: &str = "Bereitung zu dem Heiligen Sakrament";
-        const RELABELLED: &str = "Bereitung zum Heiligen Sakrament, neu gesetzt";
-        let root = repository_root();
+    async fn cpe_serves_a_replaced_generation_without_a_restart() {
+        const NAME: &str = "Brass lamp";
+        const RENAMED: &str = "Copper lamp";
         let data = tempfile::tempdir().expect("a temporary directory");
         let (sync, media) = (data.path().join("sync"), data.path().join("media"));
-        copy_tree(&root.join(DEFAULT_SYNC_DATA_DIR).join("0803"), &sync.join("0803"));
-        copy_tree(&root.join(DEFAULT_MEDIA_DATA_DIR).join("0803"), &media.join("0803"));
-        let cpe = Cpe::new(&cpe_config(&root.join("areas/access/cpe/projects"), BASE));
+        let publish = |generation: &str, name: &str| {
+            for (subtree, file, content) in [
+                (&media, "config.kdl", THINGS.to_owned()),
+                (&sync, "snapshot.nq", things_quads(name)),
+            ] {
+                let directory = subtree.join("0001").join(generation);
+                std::fs::create_dir_all(&directory).expect("the generation directory is created");
+                std::fs::write(directory.join(file), content).expect("the generation is written");
+            }
+            let token = format!(
+                r#"{{"token_version":1,"generation":"{generation}","previous_generation":null,"as_of":"2026-11-20T00:00:00Z","server":"prod","interim_format_version":1,"transformation_version":1,"inputs_digest":"sha256:{}"}}"#,
+                "0".repeat(64)
+            );
+            replace_file(&media.join("0001/.ready"), &token);
+            replace_file(&sync.join("0001/.ready"), &token);
+        };
+        publish("20261007T000000Z-00000000", NAME);
+        let folder = projects_folder(&[("things", "0001")]);
+        let cpe = Cpe::new(&cpe_config(folder.path(), BASE));
         let router = app(&dpe(), &cpe);
 
         activate_in_background(
@@ -1610,32 +1636,17 @@ remodel {
         )
         .await
         .expect("activation does not panic");
-        let page = "/cpe/incunabula/books/bereitung";
+        let page = "/cpe/things/things/lamp";
         let (status, _, body) = get(&router, page).await;
-        assert_eq!(status, StatusCode::OK);
-        assert!(body.contains(LABEL) && !body.contains(RELABELLED), "{body}");
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body.contains(NAME) && !body.contains(RENAMED), "{body}");
 
-        copy_tree(&media.join("0803").join(SERVED), &media.join("0803").join(REPLACING));
-        let snapshot = std::fs::read_to_string(sync.join("0803").join(SERVED).join("snapshot.nq"))
-            .expect("the snapshot is readable");
-        assert!(snapshot.contains(LABEL));
-        std::fs::create_dir(sync.join("0803").join(REPLACING)).expect("the generation directory is created");
-        std::fs::write(
-            sync.join("0803").join(REPLACING).join("snapshot.nq"),
-            snapshot.replace(LABEL, RELABELLED),
-        )
-        .expect("the snapshot is written");
-        let token = format!(
-            r#"{{"token_version":1,"generation":"{REPLACING}","previous_generation":"{SERVED}","as_of":"2026-11-20T00:00:00Z","server":"prod","interim_format_version":1,"transformation_version":1,"inputs_digest":"sha256:{}"}}"#,
-            "0".repeat(64)
-        );
-        replace_file(&media.join("0803/.ready"), &token);
-        replace_file(&sync.join("0803/.ready"), &token);
+        publish("20261120T000000Z-00000001", RENAMED);
 
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
         loop {
             let (status, _, body) = get(&router, page).await;
-            if status == StatusCode::OK && body.contains(RELABELLED) {
+            if status == StatusCode::OK && body.contains(RENAMED) {
                 break;
             }
             assert!(
@@ -1683,6 +1694,7 @@ remodel {
         let folder = projects_folder(&[("things", "0001")]);
         for base in [
             "/healthz",
+            "/version",
             "/telemetry/collect",
             "/telemetry",
             "/dpe",
@@ -1700,6 +1712,7 @@ remodel {
 
             for uri in [
                 "/healthz",
+                "/version",
                 "/dpe/projects",
                 "/dpe/projects/0803",
                 "/dpe/oai?verb=Identify",
@@ -2109,6 +2122,8 @@ remodel {
             "/dpe",
             "/dpe/datei",
             "/healthz",
+            "/version",
+            "/version/datei",
             "/telemetry",
             "/telemetry/collect",
             "/cpe",
@@ -2207,6 +2222,19 @@ remodel {
             let (status, headers, _) = get(&with_datei.router, uri).await;
             assert_unavailable(status, &headers, uri);
         }
+    }
+
+    #[tokio::test]
+    async fn version_answers_the_unstamped_build_uncached_beside_dpe_cpe_and_datei() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_folder, cpe) = things_and_offline(BASE);
+        let with_datei = app_with_datei(dpe().router(), &cpe, &datei(dir.path(), &[]));
+        assert!(with_datei.cpe && with_datei.datei);
+
+        let (status, headers, body) = get(&with_datei.router, "/version").await;
+        assert_eq!((status, body.as_str()), (StatusCode::OK, "dev"));
+        assert_eq!(values_of(&headers, header::CACHE_CONTROL), ["no-store"]);
+        assert_eq!(values_of(&headers, header::CONTENT_TYPE), ["text/plain; charset=utf-8"]);
     }
 
     #[tokio::test]

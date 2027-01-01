@@ -1,0 +1,4 @@
+<http://www.knora.org/ontology/0803/incunabula#Page> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> <http://www.knora.org/ontology/0803/incunabula> .
+<http://www.knora.org/ontology/0803/incunabula#Book> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> <http://www.knora.org/ontology/0803/incunabula> .
+<http://www.knora.org/ontology/0803/incunabula#isPartOfBook> <http://www.w3.org/2000/01/rdf-schema#subPropertyOf> <http://www.knora.org/ontology/knora-base#isPartOf> <http://www.knora.org/ontology/0803/incunabula> .
+<http://www.knora.org/ontology/0803/incunabula#hasSeqnum> <http://www.w3.org/2000/01/rdf-schema#subPropertyOf> <http://www.knora.org/ontology/knora-base#seqnum> <http://www.knora.org/ontology/0803/incunabula> .

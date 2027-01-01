@@ -1053,7 +1053,7 @@ pub(crate) mod tests {
         for uri in [
             "/things/no-such-page",
             "/things/things/no-such-thing",
-            "/things/_sort",
+            "/things/_browse",
             "/things/_assets/assets/no-such-file.webp",
             "/_static/cpe/no-such-file.css",
             "/things/_static/cpe/no-such-file.css",

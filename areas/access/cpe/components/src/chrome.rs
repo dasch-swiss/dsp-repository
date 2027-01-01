@@ -480,6 +480,8 @@ pub enum ChromeMsg {
     /// Resource-list empty-class message ("This class contains no
     /// resources."). New; italic `--ink-faint`.
     ListEmptyClass,
+    ListUnavailable,
+    FacetsUnavailable,
     /// Facet-group empty-state fallback for a language that cannot
     /// grammatically inflect the `{group}` slot (German compounds — see
     /// `facet_empty_group_text`). New.
@@ -1383,6 +1385,18 @@ impl ChromeMsg {
                 fr: "Cette classe ne contient aucune ressource.",
                 it: "Questa classe non contiene risorse.",
             },
+            ListUnavailable => L4 {
+                en: "This list cannot be shown at the moment. Please try again in a few minutes.",
+                de: "Diese Liste kann gerade nicht angezeigt werden. Bitte versuchen Sie es in einigen Minuten erneut.",
+                fr: "Cette liste ne peut pas être affichée pour le moment. Veuillez réessayer dans quelques minutes.",
+                it: "Questo elenco non può essere visualizzato al momento. Riprova tra qualche minuto.",
+            },
+            FacetsUnavailable => L4 {
+                en: "The filters cannot be shown at the moment. Please try again in a few minutes.",
+                de: "Die Filter können gerade nicht angezeigt werden. Bitte versuchen Sie es in einigen Minuten erneut.",
+                fr: "Les filtres ne peuvent pas être affichés pour le moment. Veuillez réessayer dans quelques minutes.",
+                it: "I filtri non possono essere visualizzati al momento. Riprova tra qualche minuto.",
+            },
             FacetEmptyGroupFallback => L4 {
                 en: "No values are recorded for this class.",
                 de: "Für diese Klasse sind keine Werte erfasst.",
@@ -2192,13 +2206,21 @@ pub fn localized_quote(q: &str, lang: &Lang) -> String {
     }
 }
 
-#[doc(hidden)]
-pub fn language_menu_prefix(lang: &Lang) -> String {
-    let label = ChromeMsg::LanguageSwitcherLabel.text(lang);
+fn label_prefix(label: ChromeMsg, lang: &Lang) -> String {
+    let label = label.text(lang);
     match lang.as_str() {
         "fr" => format!("{label}\u{00A0}: "),
         _ => format!("{label}: "),
     }
+}
+
+#[doc(hidden)]
+pub fn language_menu_prefix(lang: &Lang) -> String {
+    label_prefix(ChromeMsg::LanguageSwitcherLabel, lang)
+}
+
+pub(crate) fn remove_search_label(lang: &Lang, visible_query: &str) -> String {
+    format!("{}{visible_query}", label_prefix(ChromeMsg::SearchClear, lang))
 }
 
 /// Localized `aria-label` for the facet filter chip's remove control:
@@ -3758,6 +3780,18 @@ mod tests {
     fn remove_filter_label_interpolates_across_languages() {
         assert_eq!(remove_filter_label(&lang("en"), "Alice"), "Remove filter: Alice");
         assert_eq!(remove_filter_label(&lang("fr"), "Alice"), "Retirer le filtre : Alice");
+    }
+
+    #[test]
+    fn remove_search_label_holds_the_chips_text_in_every_language() {
+        for (code, expected) in [
+            ("en", "Clear search: \"rab\""),
+            ("de", "Suche löschen: \"rab\""),
+            ("fr", "Effacer la recherche\u{00A0}: \"rab\""),
+            ("it", "Cancella ricerca: \"rab\""),
+        ] {
+            assert_eq!(remove_search_label(&lang(code), "\"rab\""), expected);
+        }
     }
 
     // ── narrowed_to_zero_text ─────────────────────────────────────────────────

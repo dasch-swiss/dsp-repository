@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::datei::*;
 use crate::RESERVED_NAMES;
 
@@ -254,61 +256,59 @@ fn test_plan_a_text_whose_stored_name_is_a_mapped_input_refused_as_a_collision()
     assert_eq!(result, Err(FileRefusal::Collision("http://rdfh.ch/0001/A".to_owned())));
 }
 
+#[test]
+fn test_plan_a_mapped_input_is_stored_under_its_path_without_a_download() {
+    let mapping = mapping_of(&[serde_json::json!({"key": "scans.csv", "input": "tables/keller-scans.csv"})]);
+
+    let plan = plan_files(&mapping, "0001", IIIF, &shipped(&["tables/keller-scans.csv"]), |_| None).unwrap();
+
+    assert_eq!(plan.downloads, []);
+    assert_eq!(plan.entries[0].target, Target::Stored("tables/keller-scans.csv".to_owned()));
+}
+
 // ---------------------------------------------------------------- the manifest
 
-#[test]
-fn test_manifest_bytes_of_iri_and_input_entries_equal_the_literal() {
-    let mapping = mapping_of(&[
-        serde_json::json!({"key": "Briefe/Brief 1.xml", "iri": "http://rdfh.ch/0001/TEI"}),
-        serde_json::json!({"key": "config/Bilder.toml", "input": "keller-images.toml"}),
-        serde_json::json!({"key": "Bilder/Faksimile 1.jpg", "iri": "http://rdfh.ch/0001/IMG"}),
-        serde_json::json!({"key": "scans.csv", "input": "tables/keller-scans.csv"}),
-    ]);
-    let shipped = shipped(&["datei.toml", "keller-images.toml", "tables/keller-scans.csv"]);
+#[derive(serde::Deserialize)]
+struct PinnedProject {
+    shortcode: String,
+    iiif_base: String,
+    shipped: Vec<String>,
+    file_values: BTreeMap<String, Vec<PinnedFileValue>>,
+}
 
-    let plan = plan_files(&mapping, "0001", IIIF, &shipped, |iri| match iri {
-        "http://rdfh.ch/0001/TEI" => value(TEXT, "Abc.xml"),
-        _ => value(STILL_IMAGE, "Def.jp2"),
-    })
-    .unwrap();
-    let bytes = manifest_bytes(&plan.entries).unwrap();
-
-    assert_eq!(plan.downloads.len(), 1, "an input is not downloaded");
-    assert_eq!(
-        String::from_utf8(bytes).unwrap(),
-        concat!(
-            r#"{"format":"file-manifest","version":1,"files":["#,
-            r#"{"key":"Briefe/Brief 1.xml","iri":"http://rdfh.ch/0001/TEI","stored":"Abc.xml"},"#,
-            r#"{"key":"config/Bilder.toml","stored":"keller-images.toml"},"#,
-            r#"{"key":"Bilder/Faksimile 1.jpg","iri":"http://rdfh.ch/0001/IMG","iiif":"https://iiif.example.test/0001/Def.jp2"},"#,
-            r#"{"key":"scans.csv","stored":"tables/keller-scans.csv"}]}"#
-        )
-    );
+#[derive(serde::Deserialize)]
+struct PinnedFileValue {
+    class: String,
+    internal_filename: Option<String>,
 }
 
 #[test]
-fn test_manifest_bytes_for_a_fixed_input_equal_the_literal() {
-    let entries = [
-        ManifestEntry {
-            key: "Briefe/Brief 1 an Hüni.xml".to_owned(),
-            iri: Some("http://rdfh.ch/0001/TEI".to_owned()),
-            target: Target::Stored("Abc.xml".to_owned()),
-        },
-        ManifestEntry {
-            key: "Bilder/Faksimile 1.jpg".to_owned(),
-            iri: Some("http://rdfh.ch/0001/IMG".to_owned()),
-            target: Target::Iiif("https://iiif.example.test/0001/Def.jp2".to_owned()),
-        },
-    ];
+fn test_every_pinned_mapping_gives_its_manifest_bytes() {
+    let mut cases = 0;
+    for case in std::fs::read_dir("areas/deposit/vre-bridge/core/testdata/pinned").unwrap() {
+        let case = case.unwrap().path();
+        let read = |name: &str| std::fs::read(case.join(name)).unwrap();
+        let mapping = FileMapping::parse(&read("file-mapping.json")).unwrap();
+        let project: PinnedProject = serde_json::from_slice(&read("project.json")).unwrap();
 
-    let bytes = manifest_bytes(&entries).unwrap();
+        let plan = plan_files(&mapping, &project.shortcode, &project.iiif_base, &project.shipped, |iri| {
+            let values = project.file_values.get(iri)?;
+            let value = |v: &PinnedFileValue| FileValue {
+                class: v.class.clone(),
+                internal_filename: v.internal_filename.clone(),
+            };
+            Some(values.iter().map(value).collect())
+        })
+        .unwrap();
+        let manifest = String::from_utf8(manifest_bytes(&plan.entries).unwrap()).unwrap();
 
-    assert_eq!(
-        String::from_utf8(bytes).unwrap(),
-        concat!(
-            r#"{"format":"file-manifest","version":1,"files":["#,
-            r#"{"key":"Briefe/Brief 1 an Hüni.xml","iri":"http://rdfh.ch/0001/TEI","stored":"Abc.xml"},"#,
-            r#"{"key":"Bilder/Faksimile 1.jpg","iri":"http://rdfh.ch/0001/IMG","iiif":"https://iiif.example.test/0001/Def.jp2"}]}"#
-        )
-    );
+        assert_eq!(
+            manifest,
+            String::from_utf8(read("file-manifest.json")).unwrap(),
+            "the file manifest changed: raise TRANSFORMATION_VERSION and replace {}/file-manifest.json",
+            case.display()
+        );
+        cases += 1;
+    }
+    assert!(cases > 0, "no pinned case found");
 }

@@ -3,8 +3,8 @@ description: >
   Build an image with Bazel and push it with its `oci_push` target (`app_image` in
   tools/image/defs.bzl) under one tag. With the Docker Hub inputs set it logs in to Docker Hub
   after the build, so no build step runs while the token is on disk; without them the caller logs
-  in to its registry and passes `repository`. The editor's footer version is `DEPOSIT_VERSION`
-  from the calling step's environment (the image build is stamped).
+  in to its registry and passes `repository`. The build version is `ACCESS_VERSION` (DPE) or
+  `DEPOSIT_VERSION` (editor) from the calling step's environment (the image build is stamped).
 
   Remote cache: pull requests write to the cache instance this build reads, so a publish build
   takes no action result from it (`trust-remote-cache` false, the default) and re-runs every

@@ -7,14 +7,10 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use shared_names::{is_file_name, is_shortcode};
-use shared_stand_in::{read_token, Generation, ReadyToken, TOKEN_FILE};
+use shared_stand_in::{entry_kind, read_token, EntryKind, Generation, ReadyToken, RIGHTS_RECORD_FILE, TOKEN_FILE};
 
 use crate::record::delete_expired;
 use crate::{io_error, set_dir_mode, sync_dir, Result, StoreError, Subtree, Subtrees};
-
-/// The rights record's name in every `media` generation; a shipped input may not take it, so
-/// `vre-bridge-core`'s `RESERVED_NAMES` must list the same name.
-pub const RIGHTS_RECORD_FILE: &str = "access-rights.json";
 
 /// The rights record's bytes: every file of the generation is public and unclassified.
 pub const RIGHTS_RECORD: &[u8] = br#"{"format":"access-rights","version":1,"default":{"access_rights":"public","data_classification":"unclassified"}}"#;
@@ -82,7 +78,7 @@ impl Subtrees {
                     set_dir_mode(&project)?;
                 }
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-                    if !fs::symlink_metadata(&project).map_err(io_error(&project))?.is_dir() {
+                    if entry_kind(&project).map_err(io_error(&project))? != EntryKind::Directory {
                         return Err(StoreError::NotRegular(project));
                     }
                 }
@@ -168,7 +164,7 @@ impl GenerationWriter {
                 set_dir_mode(path)
             }
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-                if fs::symlink_metadata(path).map_err(io_error(path))?.is_dir() {
+                if entry_kind(path).map_err(io_error(path))? == EntryKind::Directory {
                     Ok(())
                 } else {
                     Err(StoreError::NotRegular(path.to_owned()))
@@ -188,7 +184,7 @@ impl GenerationWriter {
     /// directory, at or below `src`, or a file replaced since the check;
     /// [`StoreError::FileName`] for a relative name failing `is_file_name`.
     pub fn copy_tree(&mut self, subtree: Subtree, src: &Path) -> Result<()> {
-        if !fs::symlink_metadata(src).map_err(io_error(src))?.is_dir() {
+        if entry_kind(src).map_err(io_error(src))? != EntryKind::Directory {
             return Err(StoreError::NotRegular(src.to_owned()));
         }
         let mut files = Vec::new();
@@ -357,11 +353,11 @@ impl Drop for GenerationWriter {
 
 /// The token's bytes, or `None` if there is none.
 fn capture_token(path: &Path) -> Result<Option<Vec<u8>>> {
-    match fs::symlink_metadata(path) {
+    match entry_kind(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(io_error(path)(e)),
-        Ok(metadata) if !metadata.is_file() => Err(StoreError::NotRegular(path.to_owned())),
-        Ok(_) => fs::read(path).map(Some).map_err(io_error(path)),
+        Ok(EntryKind::Directory | EntryKind::Other) => Err(StoreError::NotRegular(path.to_owned())),
+        Ok(EntryKind::File) => fs::read(path).map(Some).map_err(io_error(path)),
     }
 }
 

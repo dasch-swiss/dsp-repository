@@ -245,7 +245,7 @@ pub(crate) fn extract_appearance(headers: &HeaderMap, query: Option<&str>) -> Re
 ///
 /// Shared by every query-param reader (`query_appearance`,
 /// `query_lang`, `query_img` here; `parse_u32_param`,
-/// `query_param_one`, `query_param_all` in `router.rs`) so the query-string
+/// `query_param_one` in `router.rs`) so the query-string
 /// walk is written once instead of duplicated per key/shape (single value,
 /// all values, numeric parse with a default, …). An absent `query` yields an
 /// empty iterator. This is purely a read helper — `router.rs`'s

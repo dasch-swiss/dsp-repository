@@ -85,6 +85,8 @@ fn test_parse_minimal_settings_take_defaults() {
     assert_eq!(settings.max_dump_bytes, 256 << 20);
     assert_eq!(settings.max_unpacked_bytes, 512 << 20);
     assert_eq!(settings.max_file_bytes, 512 << 20);
+    assert_eq!(settings.max_project_files_bytes, 2 << 30);
+    assert_eq!(settings.project_files_timeout, Duration::from_secs(3600));
 }
 
 #[test]
@@ -106,6 +108,8 @@ fn test_parse_every_variable_set_kept() {
         max_dump_bytes: number("6"),
         max_unpacked_bytes: number("7"),
         max_file_bytes: number("8"),
+        max_project_files_bytes: number("9"),
+        project_files_timeout_secs: number("10"),
         ..raw()
     });
 
@@ -126,17 +130,19 @@ fn test_parse_every_variable_set_kept() {
             settings.export_timeout,
             settings.export_poll,
             settings.download_timeout,
-            settings.file_timeout
+            settings.file_timeout,
+            settings.project_files_timeout
         ],
-        [1, 2, 3, 4, 5].map(Duration::from_secs)
+        [1, 2, 3, 4, 5, 10].map(Duration::from_secs)
     );
     assert_eq!(
         [
             settings.max_dump_bytes,
             settings.max_unpacked_bytes,
-            settings.max_file_bytes
+            settings.max_file_bytes,
+            settings.max_project_files_bytes
         ],
-        [6, 7, 8]
+        [6, 7, 8, 9]
     );
 }
 

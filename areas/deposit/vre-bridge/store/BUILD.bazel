@@ -22,6 +22,7 @@ rust_library(
 
 rust_test(
     name = "vre_bridge_store_test",
+    compile_data = glob(["testdata/pinned/**"]),
     crate = ":vre_bridge_store",
     deps = [
         "@crates//:sha2",

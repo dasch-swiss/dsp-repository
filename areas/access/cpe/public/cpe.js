@@ -1,15 +1,15 @@
 // CPE's own script: the longer logic its DataStar attributes call (`cpe-components`'
-// `annotation::arrival_init_expr`, `PICKER_TOGGLE_EXPR`, `picker_click_expr` and
-// `READER_KEYS_EXPR` in `compound_viewer`, and the `VIEWER_*_EXPR`s in `media`), which consume
-// the return values. A function here
-// sees neither DataStar's signals nor its actions, so it takes `el` and `evt` and returns
-// values.
+// `annotation::arrival_init_expr`, `PICKER_TOGGLE_EXPR` and `picker_click_expr` in
+// `compound_viewer`, the `VIEWER_*_EXPR`s in `media`, `NAVIGATE_EXPR` in `browse_form`,
+// `CLEAR_SEARCH_EXPR` in `search_bar` and `CHOOSE_ORDER_EXPR` in `resource_list`), which consume the
+// return values. A function here sees neither DataStar's signals nor its actions, so it takes
+// `el` and `evt` and returns values.
 //
 // The markup this file reads, written by the Rust side, one selector per line: a tag, a
 // `.class` or an `[attribute]`/`[attribute=value]`, or a tag followed by one of the latter two.
 // Element ids are passed in from Rust instead. cpe-web's test
-// `cpe_js_header_selectors_occur_in_a_reader_page` renders a reader page and finds each; a line
-// in this list that is not such a selector fails it.
+// `cpe_js_header_selectors_occur_in_a_reader_or_a_browse_page` renders both pages and finds each;
+// a line in this list that is not such a selector fails it.
 //   .anno__entry
 //   .anno__entry--page
 //   a[data-anno-page]
@@ -18,15 +18,13 @@
 //   .record__tracks
 //   details
 //   summary
-//   .pk
 //   .pk__panel
 //   .pk__band
 //   [aria-current=page]
-//   a[rel=prev]
-//   a[rel=next]
-//   .rv
 //   image-viewer
 //   .rv__canvas
+//   [name=sort]
+//   [name=q]
 //
 // Loaded with `defer` before DataStar's module script, so `window.cpe` exists when `data-init`
 // runs. A `data-init` calls through `window.cpe?.`: one that throws stops the page's other
@@ -152,37 +150,6 @@ window.cpe = {
   },
 
   /**
-   * Left and Right page the reader `el` while focus is inside it, by clicking its own
-   * `a[rel=prev]` or `a[rel=next]`, so the steps' handler runs; at an inert end there is no link.
-   * Stands aside for a held key (one page per press), an event already handled, any modifier
-   * (Alt+Left is the browser's Back), and focus in a form control, a slider, the page picker or
-   * the viewer (the canvas pans with the arrows; its shadow DOM retargets to `image-viewer`).
-   */
-  pageKey(evt, el) {
-    if (evt.key !== "ArrowLeft" && evt.key !== "ArrowRight") return;
-    if (
-      evt.repeat ||
-      evt.defaultPrevented ||
-      evt.shiftKey ||
-      evt.ctrlKey ||
-      evt.altKey ||
-      evt.metaKey
-    ) {
-      return;
-    }
-    if (
-      evt.target.closest(
-        "input,select,textarea,[contenteditable],[role=slider],.pk,image-viewer,.rv",
-      )
-    ) {
-      return;
-    }
-    el.querySelector(
-      evt.key === "ArrowLeft" ? "a[rel=prev]" : "a[rel=next]",
-    )?.click();
-  },
-
-  /**
    * The HTTP status of the image viewer's `viewer-error` event `evt`, or `0` when it names none.
    * Only a number leaves here: the event's message is raw technical text.
    */
@@ -211,5 +178,22 @@ window.cpe = {
     const canvas = el.closest(".rv__canvas");
     canvas?.focus({ preventScroll: true });
     canvas?.querySelector("image-viewer")?.retry();
+  },
+
+  chooseOrder(el) {
+    el.form.elements.sort.value = el.value;
+    const disclosure = el.closest("details");
+    disclosure.open = false;
+    disclosure.querySelector("summary").focus({ preventScroll: true });
+  },
+
+  clearSearch(el) {
+    const field = el.form.elements.q;
+    field.value = "";
+    field.focus({ preventScroll: true });
+  },
+
+  navigateToView(el) {
+    HTMLFormElement.prototype.submit.call(el);
   },
 };

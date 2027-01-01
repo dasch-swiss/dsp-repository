@@ -121,6 +121,7 @@ impl ProjectLedger {
                 };
                 state.last_check = Some(ended);
             }
+            (Outcome::Empty, _) => state.status = Status::Offline,
             (Outcome::Unchanged, _) if !matches!(state.status, Status::Offline) => state.last_check = Some(ended),
             _ => {}
         }
@@ -161,6 +162,7 @@ mod tests {
             duration: Duration::ZERO,
             ended_at: "2026-11-20T02:10:00Z".parse().unwrap(),
             sizes: None,
+            left_out: None,
             trigger: crate::Trigger::Nightly,
             event_key: None,
         }
@@ -178,6 +180,20 @@ mod tests {
 
         ledger.refresh(&report("0803", None, Outcome::Removed));
         assert_eq!(ledger.get("0803"), None);
+    }
+
+    #[test]
+    fn test_an_empty_project_is_offline_until_it_is_refreshed_again() {
+        let ledger = ProjectLedger::default();
+        let sizes = Some(crate::RefreshSizes { dump: 1, unpacked: 1, snapshot: 1, media: 1 });
+        let refreshed = RefreshReport { sizes, ..report("0803", Some("prod"), Outcome::Refreshed) };
+        for outcome in [Outcome::Empty, Outcome::Unchanged] {
+            ledger.refresh(&refreshed);
+            assert!(matches!(ledger.get("0803").unwrap().status, Status::Online { .. }));
+            ledger.refresh(&report("0803", Some("prod"), Outcome::Empty));
+            ledger.refresh(&report("0803", Some("prod"), outcome));
+            assert_eq!(ledger.get("0803").unwrap().status, Status::Offline, "{outcome:?}");
+        }
     }
 
     #[test]

@@ -71,6 +71,12 @@ impl Snapshot {
         self.lines.len()
     }
 
+    /// The number of bytes [`write_to`](Self::write_to) writes.
+    #[must_use]
+    pub fn size(&self) -> u64 {
+        self.lines.iter().map(|line| line.len() as u64 + 1).sum()
+    }
+
     /// Every line, sorted, each ended by `\n`.
     pub fn write_to(&self, w: &mut dyn Write) -> io::Result<()> {
         self.lines.iter().try_for_each(|l| writeln!(w, "{l}"))

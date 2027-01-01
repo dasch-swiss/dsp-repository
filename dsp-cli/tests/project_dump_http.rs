@@ -19,7 +19,7 @@ use std::io::{self, Write};
 use dsp_cli::client::DspClient;
 use dsp_cli::client::http::HttpDspClient;
 use dsp_cli::diagnostic::Diagnostic;
-use dsp_cli::model::{CreateDumpOutcome, DumpStatus};
+use dsp_cli::model::{CreateDumpOutcome, DumpOptions, DumpStatus, DumpTask};
 use serde_json::json;
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -67,6 +67,7 @@ async fn trigger_happy_returns_in_progress_task() {
     let mock = Mock::given(method("POST"))
         .and(path(expected_path))
         .and(query_param("skipAssets", "false"))
+        .and(query_param("includeAdmin", "false"))
         .and(header("Authorization", format!("Bearer {TOKEN}").as_str()))
         .respond_with(ResponseTemplate::new(202).set_body_json(task_body("task-1", "in_progress")))
         .expect(1)
@@ -76,7 +77,7 @@ async fn trigger_happy_returns_in_progress_task() {
     let uri = server.uri();
     let result = std::thread::spawn(move || {
         let client = HttpDspClient::new().expect("client construction should not fail");
-        client.create_project_dump(&uri, PROJECT_IRI, false, TOKEN)
+        client.create_project_dump(&uri, PROJECT_IRI, DumpOptions::default(), TOKEN)
     })
     .join()
     .expect("blocking thread should not panic");
@@ -109,7 +110,7 @@ async fn trigger_sends_bearer_header() {
     let uri = server.uri();
     let _ = std::thread::spawn(move || {
         let client = HttpDspClient::new().expect("client construction should not fail");
-        client.create_project_dump(&uri, PROJECT_IRI, false, TOKEN)
+        client.create_project_dump(&uri, PROJECT_IRI, DumpOptions::default(), TOKEN)
     })
     .join()
     .expect("blocking thread should not panic");
@@ -143,13 +144,79 @@ async fn trigger_skip_assets_true_sends_correct_query() {
     let uri = server.uri();
     let result = std::thread::spawn(move || {
         let client = HttpDspClient::new().expect("client construction should not fail");
-        client.create_project_dump(&uri, PROJECT_IRI, true, TOKEN)
+        client.create_project_dump(
+            &uri,
+            PROJECT_IRI,
+            DumpOptions { skip_assets: true, ..DumpOptions::default() },
+            TOKEN,
+        )
     })
     .join()
     .expect("blocking thread should not panic");
 
     assert!(result.is_ok(), "expected Ok with skipAssets=true");
     drop(mock);
+}
+
+#[tokio::test]
+async fn trigger_include_admin_sends_correct_query() {
+    let server = MockServer::start().await;
+    let _mock = Mock::given(method("POST"))
+        .and(path(format!("/v3/projects/{ENCODED_IRI}/exports")))
+        .and(query_param("skipAssets", "false"))
+        .and(query_param("includeAdmin", "true"))
+        .respond_with(ResponseTemplate::new(202).set_body_json(task_body("task-admin", "in_progress")))
+        .expect(1)
+        .mount_as_scoped(&server)
+        .await;
+
+    let uri = server.uri();
+    let result = std::thread::spawn(move || {
+        let client = HttpDspClient::new().expect("client construction should not fail");
+        client.create_project_dump(
+            &uri,
+            PROJECT_IRI,
+            DumpOptions { include_admin: true, ..DumpOptions::default() },
+            TOKEN,
+        )
+    })
+    .join()
+    .expect("blocking thread should not panic");
+
+    assert!(matches!(result, Ok(CreateDumpOutcome::Created(_))), "got: {result:?}");
+}
+
+#[tokio::test]
+async fn poll_reads_includes_admin_and_leaves_it_unknown_when_absent() {
+    for (body, expected) in [
+        (
+            json!({ "id": DUMP_ID, "status": "completed", "includesAdmin": true }),
+            Some(true),
+        ),
+        (
+            json!({ "id": DUMP_ID, "status": "completed", "includesAdmin": false }),
+            Some(false),
+        ),
+        (task_body(DUMP_ID, "completed"), None),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(format!("/v3/projects/{ENCODED_IRI}/exports/{DUMP_ID}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&server)
+            .await;
+
+        let uri = server.uri();
+        let task = std::thread::spawn(move || {
+            let client = HttpDspClient::new().expect("client construction should not fail");
+            client.get_project_dump_status(&uri, PROJECT_IRI, DUMP_ID, TOKEN)
+        })
+        .join()
+        .expect("blocking thread should not panic")
+        .expect("status should parse");
+
+        assert_eq!(task.includes_admin, expected);
+    }
 }
 
 /// 409 with the real `export_exists` conflict body where projectIri == request IRI
@@ -178,7 +245,7 @@ async fn trigger_409_export_exists_body_returns_exists_outcome() {
     let uri = server.uri();
     let result = std::thread::spawn(move || {
         let client = HttpDspClient::new().expect("client construction should not fail");
-        client.create_project_dump(&uri, PROJECT_IRI, false, TOKEN)
+        client.create_project_dump(&uri, PROJECT_IRI, DumpOptions::default(), TOKEN)
     })
     .join()
     .expect("blocking thread should not panic");
@@ -225,7 +292,7 @@ async fn trigger_409_export_exists_other_project_returns_other_project_outcome()
     let uri = server.uri();
     let result = std::thread::spawn(move || {
         let client = HttpDspClient::new().expect("client construction should not fail");
-        client.create_project_dump(&uri, PROJECT_IRI, false, TOKEN)
+        client.create_project_dump(&uri, PROJECT_IRI, DumpOptions::default(), TOKEN)
     })
     .join()
     .expect("blocking thread should not panic");
@@ -271,7 +338,7 @@ async fn trigger_409_export_exists_missing_project_iri_is_server_error() {
     let uri = server.uri();
     let result = std::thread::spawn(move || {
         let client = HttpDspClient::new().expect("client construction should not fail");
-        client.create_project_dump(&uri, PROJECT_IRI, false, TOKEN)
+        client.create_project_dump(&uri, PROJECT_IRI, DumpOptions::default(), TOKEN)
     })
     .join()
     .expect("blocking thread should not panic");
@@ -304,7 +371,7 @@ async fn trigger_409_other_code_returns_server_error() {
     let uri = server.uri();
     let result = std::thread::spawn(move || {
         let client = HttpDspClient::new().expect("client construction should not fail");
-        client.create_project_dump(&uri, PROJECT_IRI, false, TOKEN)
+        client.create_project_dump(&uri, PROJECT_IRI, DumpOptions::default(), TOKEN)
     })
     .join()
     .expect("blocking thread should not panic");
@@ -331,7 +398,7 @@ async fn trigger_409_empty_body_returns_server_error() {
     let uri = server.uri();
     let result = std::thread::spawn(move || {
         let client = HttpDspClient::new().expect("client construction should not fail");
-        client.create_project_dump(&uri, PROJECT_IRI, false, TOKEN)
+        client.create_project_dump(&uri, PROJECT_IRI, DumpOptions::default(), TOKEN)
     })
     .join()
     .expect("blocking thread should not panic");
@@ -375,7 +442,7 @@ async fn trigger_409_export_exists_missing_id_returns_server_error() {
     let uri = server.uri();
     let result = std::thread::spawn(move || {
         let client = HttpDspClient::new().expect("client construction should not fail");
-        client.create_project_dump(&uri, PROJECT_IRI, false, TOKEN)
+        client.create_project_dump(&uri, PROJECT_IRI, DumpOptions::default(), TOKEN)
     })
     .join()
     .expect("blocking thread should not panic");
@@ -410,7 +477,7 @@ async fn trigger_202_with_created_at_populates_field() {
     let uri = server.uri();
     let result = std::thread::spawn(move || {
         let client = HttpDspClient::new().expect("client construction should not fail");
-        client.create_project_dump(&uri, PROJECT_IRI, false, TOKEN)
+        client.create_project_dump(&uri, PROJECT_IRI, DumpOptions::default(), TOKEN)
     })
     .join()
     .expect("blocking thread should not panic");
@@ -418,10 +485,7 @@ async fn trigger_202_with_created_at_populates_field() {
     assert!(result.is_ok(), "expected Ok, got: {:?}", result);
     if let Ok(CreateDumpOutcome::Created(task)) = result {
         let ts = task.created_at.expect("created_at should be Some for this response");
-        use chrono::Datelike;
-        assert_eq!(ts.year(), 2026);
-        assert_eq!(ts.month(), 5);
-        assert_eq!(ts.day(), 20);
+        assert_eq!(ts.strftime("%F").to_string(), "2026-05-20");
     } else {
         panic!("expected Created outcome");
     }
@@ -442,7 +506,7 @@ async fn trigger_401_returns_auth_required() {
     let uri = server.uri();
     let result = std::thread::spawn(move || {
         let client = HttpDspClient::new().expect("client construction should not fail");
-        client.create_project_dump(&uri, PROJECT_IRI, false, TOKEN)
+        client.create_project_dump(&uri, PROJECT_IRI, DumpOptions::default(), TOKEN)
     })
     .join()
     .expect("blocking thread should not panic");
@@ -871,4 +935,75 @@ async fn download_write_failure_returns_io_not_network() {
         matches!(err, Diagnostic::Io(_)),
         "a dest write failure must be Diagnostic::Io, not Network; got: {err:?}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// find_project_dumps
+// ---------------------------------------------------------------------------
+
+async fn find_dumps(response: ResponseTemplate) -> Result<Option<Vec<DumpTask>>, Diagnostic> {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v3/projects/exports"))
+        .and(header("Authorization", format!("Bearer {TOKEN}").as_str()))
+        .respond_with(response)
+        .expect(1)
+        .mount(&server)
+        .await;
+    let uri = server.uri();
+    std::thread::spawn(move || {
+        HttpDspClient::new()
+            .expect("client construction should not fail")
+            .find_project_dumps(&uri, PROJECT_IRI, TOKEN)
+    })
+    .join()
+    .expect("blocking thread should not panic")
+}
+
+#[tokio::test]
+async fn find_returns_only_the_requested_projects_dumps_in_server_order() {
+    let body = json!([
+        { "id": "new", "projectIri": PROJECT_IRI, "status": "in_progress", "createdBy": "http://rdfh.ch/users/root",
+          "createdAt": "2026-12-23T10:00:00Z", "includesAdmin": true, "includesAssets": false },
+        { "id": "foreign", "projectIri": "http://rdfh.ch/projects/0002", "status": "completed",
+          "createdAt": "2026-12-23T09:00:00Z", "includesAdmin": false, "includesAssets": true },
+        { "id": "old", "projectIri": PROJECT_IRI, "status": "completed", "createdBy": "urn:dsp:service:bridge",
+          "createdAt": "2026-12-22T10:00:00Z", "includesAdmin": false, "includesAssets": true, "sizeInBytes": 5 },
+    ]);
+
+    let dumps = find_dumps(ResponseTemplate::new(200).set_body_json(body))
+        .await
+        .unwrap()
+        .unwrap();
+
+    let seen: Vec<_> = dumps
+        .iter()
+        .map(|d| (d.id.as_str(), d.status, d.includes_admin, d.includes_assets))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("new", DumpStatus::InProgress, Some(true), Some(false)),
+            ("old", DumpStatus::Completed, Some(false), Some(true)),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn find_tells_a_missing_endpoint_from_an_empty_list_and_from_errors() {
+    assert_eq!(find_dumps(ResponseTemplate::new(404)).await.unwrap(), None);
+    assert_eq!(
+        find_dumps(ResponseTemplate::new(200).set_body_json(json!([]))).await.unwrap(),
+        Some(vec![])
+    );
+    for status in [401, 403] {
+        let result = find_dumps(ResponseTemplate::new(status)).await;
+        assert!(matches!(result, Err(Diagnostic::AuthRequired(_))), "{status}: {result:?}");
+    }
+    for status in [400, 500, 502, 503] {
+        let result = find_dumps(ResponseTemplate::new(status)).await;
+        assert!(matches!(result, Err(Diagnostic::ServerError(_))), "{status}: {result:?}");
+    }
+    let result = find_dumps(ResponseTemplate::new(200).set_body_string("<html>")).await;
+    assert!(matches!(result, Err(Diagnostic::ServerError(_))), "{result:?}");
 }

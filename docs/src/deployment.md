@@ -19,8 +19,8 @@ Defined in `a11y-dpe.yml`.
 
 Runs on PRs and pushes to `main` that touch `areas/access/dpe/**`, `areas/access/server/**`, `areas/access/cpe/**`, `areas/access/sync/**`, `areas/access/media/**`, `shared/**` or `modules/mosaic/tiles/**` (everything compiled into the binary the suite starts), or the Bazel build's own files. The suite tests DPE's pages. `just test-a11y-dpe` builds the release server and stylesheet with Bazel, then runs Playwright accessibility tests with axe-core against WCAG 2.1 AA. `a11y-editor.yml` does the same for the editor, with its whole suite (`just test-e2e-editor`).
 
-`a11y-cpe.yml` runs CPE's whole suite on Incunabula (`just test-e2e-cpe`), JavaScript on, axe against
-WCAG 2.1 AA included. It runs on PRs and pushes to `main` that touch `areas/access/**`, `shared/**` or
+`a11y-cpe.yml` runs CPE's whole suite, on Incunabula and on a synthetic project (`just test-e2e-cpe`), JavaScript on,
+axe against WCAG 2.1 AA included. It runs on PRs and pushes to `main` that touch `areas/access/**`, `shared/**` or
 `modules/mosaic/**`, or the Bazel build's own files.
 
 ### Fuzz Testing
@@ -81,7 +81,7 @@ Common CI steps are extracted into composite actions in `.github/actions/`:
 | Action | Purpose |
 |--------|---------|
 | `bazel-setup` | Bazelisk, `just`, the Bazel repository cache and the remote cache and executor flags (`bazel-rbe`); see [Building with Bazel](./bazel.md#remote-cache-and-execution) |
-| `build-dpe` | Build the DPE image with Bazel and load it into Docker as `local-scan/dpe:latest`, for the Scout scan |
+| `build-dpe` | Build the DPE image with Bazel, stamped with the caller's `ACCESS_VERSION`, and load it into Docker as `local-scan/dpe:latest`, for the Scout scan |
 | `build-editor` | Build the editor image with Bazel, stamped with the caller's `DEPOSIT_VERSION`, and load it into Docker as `local-scan/editor:latest` |
 | `docker-publish` | Build an image with Bazel and push it with its `:image_push` target under the caller's tag, to Docker Hub or the repository the caller names; takes no result from the remote cache unless the caller is a pull request's own preview |
 | `docker-scout` | Run Docker Scout CVE scan and upload SARIF results |
@@ -135,7 +135,7 @@ The preview deploys `//areas/access/server:image_preview`: the release image plu
 Defined in `dpe-docker-publish.yml`.
 
 On every push to `main`:
-1. Builds the image with Bazel (`//areas/access/server:image_push`), taking no result from the remote cache
+1. Builds the image with Bazel (`//areas/access/server:image_push`), stamped with the tag as the `/version` answer, taking no result from the remote cache
 2. Pushes it to Docker Hub (`daschswiss/dpe:{tag}`)
 3. Triggers a Jenkins webhook for STAGE deployment
 
@@ -158,7 +158,7 @@ When a pull request modifies files under `areas/deposit/`, `shared/`, `modules/m
 Defined in `editor-docker-publish.yml`.
 
 On every push to `main`:
-1. Builds the image with Bazel (`//areas/deposit/server:image_push`), stamped with the tag as the footer version, taking no result from the remote cache
+1. Builds the image with Bazel (`//areas/deposit/server:image_push`), stamped with the tag as the footer's and `/version`'s version, taking no result from the remote cache
 2. Pushes it to Docker Hub (`daschswiss/metadata-editor:{tag}`)
 3. Triggers a Jenkins webhook (`Service=deposit`) for STAGE deployment, `deposit.stage.dasch.swiss`
 

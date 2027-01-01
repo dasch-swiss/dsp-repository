@@ -101,6 +101,12 @@ Configuration is layered: code defaults → optional `editor.toml` → `EDITOR_*
 >
 > It does not affect any real deployment: production runs under Docker Swarm behind Traefik, where `/healthz` answers 200, and the image's own `HEALTHCHECK` calls `deposit-server healthcheck` against loopback *inside* the container, which never crosses a proxy. To check the endpoint by hand, run the image locally (`just build-docker-editor && just run-docker-editor`) rather than probing a preview URL.
 
+## Version
+
+- **Endpoint**: `GET /version`
+- **Response**: `200 OK`, the build version as `text/plain`: the image tag's `git describe` form on `main` (`0.9.3-50-g5463fbf0`), the release's version on a release, `pr-<N>-<sha7>` on a preview, `dev` in an unstamped build ([Version stamping](../bazel.md#version-stamping)). The footers show the same value.
+- **Access**: public, no session; untraced, and `Cache-Control: private, no-store` like every answer but a static file.
+
 ## Deployment
 
 The editor deploys as its **own `deposit` stack** in ops-deploy, with its own inventory group, hosts (`deposit-stage-01`, `deposit-prod-01`) and playbook (`deposit.yml`). The stack has no dev host: a merge to `main` deploys to `deposit.stage.dasch.swiss` (`editor-docker-publish.yml`), a `v*` GitHub release to `deposit.dasch.swiss` (`editor-release-publish.yml`). Both post `Service=deposit` to the stack's Jenkins update jobs; see [Deployment](../deployment.md#editor).

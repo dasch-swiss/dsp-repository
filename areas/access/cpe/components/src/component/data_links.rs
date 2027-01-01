@@ -138,6 +138,7 @@ pub(crate) fn render_data_panel(panel: &DataPanel, lang: &Lang, statics: &cpe_co
         details
             .crumb-data
             id=(PANEL_ID)
+            data-preserve-attr="open"
             data-signals=(DATA_SIGNALS)
             data-on:keydown__window=(PICKER_ESCAPE_EXPR)
             data-on:click__outside="el.open = false"
@@ -203,7 +204,7 @@ fn render_listing(listing: &DataListing, first_id: usize, lang: &Lang) -> Markup
     html! {
         @for ((k, section), start) in listing.sections.iter().enumerate().zip(starts) {
             li.crumb-data__section {
-                details.crumb-data__fold open[k == 0] {
+                details.crumb-data__fold open[k == 0] data-preserve-attr="open" {
                     summary.crumb-data__fold-summary {
                         span.crumb-data__fold-title { (section.heading) }
                         // The digit alone would be read without a noun.
@@ -1216,9 +1217,13 @@ mod tests {
             ),
             "the fold count is named with its noun: {out}"
         );
-        assert_eq!(out.matches("<details class=\"crumb-data__fold\" open>").count(), 1);
-        let first = out.find("crumb-data__fold\" open>").expect("open fold");
-        let second = out.rfind("<details class=\"crumb-data__fold\">").expect("closed fold");
+        assert_eq!(
+            out.matches("<details class=\"crumb-data__fold\" open data-preserve-attr=\"open\">")
+                .count(),
+            1
+        );
+        let first = out.find("crumb-data__fold\" open data").expect("open fold");
+        let second = out.rfind("<details class=\"crumb-data__fold\" data").expect("closed fold");
         assert!(first < second, "{out}");
         assert_eq!(out.matches("<ol class=\"crumb-data__sublist\" role=\"list\">").count(), 2);
         for n in 1..=5 {
@@ -1227,7 +1232,7 @@ mod tests {
         assert!(!out.contains("crumb-data-entry-6"), "{out}");
         assert!(second < out.find("crumb-data-entry-4").expect("entry 4"), "{out}");
         assert!(
-            out.starts_with("<details class=\"crumb-data\" id=\"crumb-data\" data-signals=\"{_dataCopied: ''}\""),
+            out.starts_with("<details class=\"crumb-data\" id=\"crumb-data\" data-preserve-attr=\"open\" data-signals=\"{_dataCopied: ''}\""),
             "{out}"
         );
         let summary = out.find("<summary").expect("summary");
@@ -1359,6 +1364,7 @@ mod tests {
             assert!(copy < open, "entry {n}: {out}");
         }
         assert!(!out.contains("crumb-data-entry-5"), "{out}");
+        assert!(out.contains(r#"id="crumb-data" data-preserve-attr="open""#), "{out}");
     }
 
     #[test]

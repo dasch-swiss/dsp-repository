@@ -22,7 +22,7 @@ const AFTER_HELP_PROJECT_LIST: &str = "Columns (--columns): shortcode, shortname
 
 const AFTER_HELP_PROJECT_DESCRIBE: &str = "Columns (--columns): shortcode, shortname, longname, data_models, iri";
 
-const AFTER_HELP_PROJECT_DUMP: &str = "Columns (--columns): path  (--delete mode: deleted)";
+const AFTER_HELP_PROJECT_DUMP: &str = "Columns (--columns): path, includes_admin  (--delete mode: deleted)";
 
 const AFTER_HELP_DATA_MODEL_LIST: &str = "Columns (--columns): name, iri, label, last_modified, is_builtin";
 
@@ -565,7 +565,8 @@ pub enum ProjectCmd {
     /// project, polls until the dump is ready, and downloads the resulting
     /// bagit-zip archive to a local file. Binary assets (images, audio, video,
     /// etc.) are included by default; pass `--skip-assets` to download only
-    /// the structured RDF data.
+    /// the structured RDF data. Admin data, which is personal data, is left out
+    /// unless `--include-admin` is given.
     ///
     /// **Requires a system-administrator token.** Obtain one via
     /// `dsp auth login --server <server>` or set the `DSP_TOKEN` environment
@@ -640,6 +641,15 @@ pub struct ProjectDumpArgs {
     #[arg(long)]
     pub skip_assets: bool,
 
+    /// Include the project's admin data: the project record, its groups and
+    /// permissions, and its users with their names, email addresses and password
+    /// hashes. This is personal data: only ask for it to import the dump into
+    /// another DSP server, which needs it. Requires a system administrator. A
+    /// server that does not support this choice always includes admin data;
+    /// without this flag, the command then warns.
+    #[arg(long)]
+    pub include_admin: bool,
+
     /// Write the dump to this path instead of the default
     /// `./<shortcode>-<timestamp>.zip`.
     #[arg(short = 'o', long)]
@@ -659,24 +669,28 @@ pub struct ProjectDumpArgs {
     #[arg(long, default_value_t = 3600, value_parser = clap::value_parser!(u64).range(1..))]
     pub timeout: u64,
 
-    /// Discard this project's existing dump and create a fresh one. If the
-    /// server's single dump slot is held by a **different** project, this refuses
-    /// unless `--discard-other-project` is also given.
+    /// Create a fresh dump instead of downloading an existing one. The server
+    /// replaces the administrators' previous dump of the same kind once the new one
+    /// has completed; a dump that a service created stays.
+    /// A server that holds only one dump at a time cannot do that: there, this
+    /// project's existing dump is discarded first, and a dump of a **different**
+    /// project makes this refuse unless `--discard-other-project` is also given.
     #[arg(long, conflicts_with = "delete")]
     pub replace: bool,
 
-    /// Remove this project's dump without downloading. If the slot is held by a
-    /// different project, this is a no-op (it never removes another project's dump).
+    /// Remove all finished dumps of this project without downloading, including
+    /// those that a service created. Never removes another project's dump.
     #[arg(
         long,
-        conflicts_with_all = ["replace", "output", "force", "skip_assets", "cleanup"]
+        conflicts_with_all = ["replace", "output", "force", "skip_assets", "include_admin", "cleanup"]
     )]
     pub delete: bool,
 
-    /// Only valid with `--replace`. The DSP-API holds one dump server-wide; if
-    /// the slot is held by a **different** project, also discard *that* project's
-    /// dump to make room. Without this, `--replace` refuses when the slot belongs
-    /// to another project. (Distinct from `--force`, which only governs
+    /// Only valid with `--replace`, and only has an effect on a server that holds
+    /// one dump at a time: if that is the dump of a **different** project, also
+    /// discard *that* project's dump to make room. A server that holds several
+    /// dumps needs no room made, and no other project's dump is ever deleted
+    /// there. (Distinct from `--force`, which only governs
     /// overwriting the local output file.)
     #[arg(long, requires = "replace", conflicts_with = "delete")]
     pub discard_other_project: bool,
@@ -1420,8 +1434,8 @@ mod tests {
         // PROJECT_DUMP is bespoke (two-mode literal) — check it structurally.
         let dump_extracted = extract_columns_part(AFTER_HELP_PROJECT_DUMP);
         assert!(
-            dump_extracted.starts_with(PROJECT_DUMP_COLUMNS[0]),
-            "AFTER_HELP_PROJECT_DUMP must start with PROJECT_DUMP_COLUMNS[0] (\"path\"); \
+            dump_extracted.starts_with(&PROJECT_DUMP_COLUMNS.join(", ")),
+            "AFTER_HELP_PROJECT_DUMP must start with PROJECT_DUMP_COLUMNS; \
              got \"{dump_extracted}\""
         );
         assert!(

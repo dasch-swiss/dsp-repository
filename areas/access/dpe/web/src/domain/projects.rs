@@ -45,33 +45,6 @@ pub fn list_data_languages(corpus: &'static Corpus) -> Vec<(String, String)> {
     result
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn list_projects(
-    ongoing: Option<bool>,
-    finished: Option<bool>,
-    search: Option<String>,
-    page: Option<i32>,
-    page_size: Option<i32>,
-    type_of_data: Option<String>,
-    data_language: Option<String>,
-    access_rights: Option<String>,
-    corpus: &'static Corpus,
-) -> Page {
-    use super::project::ProjectQuery;
-
-    let query = ProjectQuery {
-        ongoing,
-        finished,
-        search,
-        page,
-        type_of_data,
-        data_language,
-        access_rights,
-    };
-
-    filter_and_paginate(corpus.all_projects(), &query, page_size)
-}
-
 pub fn filter_and_paginate(projects: &[Project], query: &super::project::ProjectQuery, page_size: Option<i32>) -> Page {
     use shared_metadata::{AccessRightsType, ProjectStatus};
 

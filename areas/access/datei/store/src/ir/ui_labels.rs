@@ -54,6 +54,8 @@ ui_labels! {
     previous_unit = "Previous";
     /// The accessible name of the unit navigation's step forward.
     next_unit = "Next";
+    /// Read before the unit's label as the accessible name of the reading text.
+    edition_text = "Edition text";
     /// The link from a search hit's reading page back to its results.
     back_to_results = "Back to results";
     /// The control that opens the side panel.

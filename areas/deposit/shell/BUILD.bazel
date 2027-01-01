@@ -6,9 +6,6 @@ config_setting(
     values = {"stamp": "1"},
 )
 
-# The footer's version. Attached only when stamping: unstamped, `rules_rust` would leave the
-# placeholder in the value as literal text, and the footer reads `dev` from an unset variable.
-# `tools/workspace_status.sh` emits `dev` when `DEPOSIT_VERSION` is unset.
 rust_library(
     name = "deposit_shell",
     srcs = glob(["src/**/*.rs"]),

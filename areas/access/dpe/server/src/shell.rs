@@ -1,5 +1,7 @@
 //! `AppState` and the page/404 handlers; `view.rs` renders the document.
 
+use dpe_web::pages::project::components::project_details_tabs::find_tab;
+
 use crate::{metadata, traceparent, view};
 
 /// Shared state for the page handlers. State rather than process-globals so a test can vary
@@ -119,19 +121,15 @@ pub(crate) async fn project_page_handler(
     };
 
     let tp = traceparent::extract_traceparent();
-    // Fall back to "overview" for a missing or unrecognized tab, mirroring the
-    // validation the SSE fragment handler applies against VALID_TABS.
-    let active_tab = tab
-        .tab
-        .as_deref()
-        .filter(|t| dpe_core::project::VALID_TABS.contains(t))
+    let project = state.corpus.project_by_shortcode(&id);
+    let active_tab = project
+        .zip(tab.tab.as_deref())
+        .and_then(|(project, requested)| find_tab(project, requested))
         .unwrap_or("overview");
     let ctx = state.render_context();
     let content = dpe_web::pages::project_page(&id, active_tab, &ctx);
     // The display name when the project resolves (a cache read), else the shortcode.
-    let title = state
-        .corpus
-        .project_by_shortcode(&id)
+    let title = project
         .map(|p| format!("{} — DaSCH Metadata Browser", p.name))
         .unwrap_or_else(|| format!("Project {id} — DaSCH Metadata Browser"));
     let body = view::page(
@@ -299,6 +297,19 @@ mod tests {
         let tabs = body.matches(r#"role="tab""#).count();
         assert!(tabs >= 2, "{body}");
         assert_eq!(body.matches(r#"href="/dpe/projects/0803?tab="#).count(), tabs, "{body}");
+    }
+
+    #[tokio::test]
+    async fn a_tab_the_project_does_not_have_falls_back_to_overview() {
+        for uri in ["/dpe/projects/0102?tab=publications", "/dpe/projects/0803?tab=foo"] {
+            let (status, _, body) = get(uri).await;
+            assert_eq!(status, StatusCode::OK, "{uri}");
+            assert!(body.contains(r#"id="tab-overview" aria-selected="true""#), "{uri}: {body}");
+            assert!(
+                body.contains(r#"role="tabpanel" aria-labelledby="tab-overview""#),
+                "{uri}: {body}"
+            );
+        }
     }
 
     /// The hero `<figure>` of a project page.

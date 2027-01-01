@@ -5,14 +5,20 @@ Every user-facing surface in this repository, meaning every capability with a sc
 server with Maud and served by Axum, the server is the single source of truth for UI state, and interactivity
 comes from Datastar, which patches server-rendered fragments delivered over server-sent events. There is no client-side framework, no WASM bundle, no client-side router or state store, and
 no backend-for-frontend layer between a browser and the server that owns the data. A command-line client such
-as dsp-cli has no screen in this sense and is outside this decision (ADR-0002). The rules, phrased so a
-violation is describable in code:
+as dsp-cli has no screen in this sense and is outside this decision (ADR-0002). How a screen is built on these
+rules (the interaction patterns, what a request sends and an answer carries) is `docs/src/datastar.md`. The
+rules, phrased so a violation is describable in code:
 
 - Views are `fn(...) -> maud::Markup` in a `web` crate; the capability's entry crate composes them into routes
   (ADR-0003). No template engine other than Maud, no JavaScript framework dependency in any `public/vendor/`
   directory other than the Datastar client.
 - Every URL that renders a page is bookmarkable and renders the full page, its content included, on a plain
   `GET`. Navigation between pages is a plain link with an `href`.
+- No code writes the browser's URL or history: no call to `history.pushState` or `history.replaceState` and no
+  `popstate` listener, in a view, a script file or a server answer. Whether a view has a URL follows from one
+  test, whether a reload should show it again. If not, it changes in place. If so, it is reached by a
+  navigation; where a navigation would lose the user's scroll position, focus or typed text, it changes in
+  place and offers a link that renders it on a plain `GET`.
 - Interaction may require JavaScript. A control that Datastar drives needs no second, script-free path: a write
   answers Datastar's request only, and no handler renders a write a second way for a plain form post.
 - A fragment endpoint renders the same Maud function the full page uses for that region, so the two cannot
@@ -30,8 +36,12 @@ violation is describable in code:
 Rationale, in the order it matters: a humanities archive is meant to be read for decades, and plain HTML with
 server-owned state is the one frontend technology with that track record — a framework's rendering model, build
 toolchain and hydration contract are what rots first (Longevity over features). With the server authoritative,
-the URL is the state and every screen is one request away, which is what makes pages citable, cacheable and
-testable with a browser and nothing else (Server authority; URL-based navigation). Interactivity stays contained
+every page is a resource with a URL and one request away, which is what makes pages citable, cacheable and
+testable with a browser and nothing else (Server authority; URL-based navigation). Not every view is a page: a
+view the user reaches by changing a page in place has no URL of its own, and the address bar then names the
+page it was reached from. Keeping the address in step by script would mean rebuilding in each application what
+the browser does for a navigation (history, Back, the restored scroll position), which is why a view that must
+survive a reload is a navigation and nothing writes the URL. Interactivity stays contained
 in the fragment it enhances rather than leaking into a client-wide state model (Contained interactivity). And
 the code stays legible: an agent or a reviewer reads one Rust function and knows what the browser receives, with
 no compiler-generated client, no hydration boundary and no second language to keep in sync (Explicit over
@@ -84,12 +94,17 @@ second rendering path built for machines alone.
 - Machine-readable metadata is a head-and-headers concern of the landing page plus dedicated URLs (ADR-0005),
   which only a server-rendered page can satisfy by construction.
 
-Not yet in code: DaTEI's two fragment endpoints in `datei-server`, the search popover
-(`{base}/{shortcode}/search/popover`) and the unit list (`{base}/{shortcode}/{view}/units`), answer `text/html`
-with Datastar headers, not server-sent events, and DaTEI has no end-to-end suite; ADR-0009 accepts both
-(not scheduled).
+Not yet in code: the editor's fragment answers, and DaTEI's two fragment endpoints in `datei-server`, the search
+popover (`{base}/{shortcode}/search/popover`) and the unit list (`{base}/{shortcode}/{view}/units`), are
+`text/html`, not server-sent events (DEV-8654).
+
+Not yet in code: the URL is written from script by DPE's tab and facet answers (`dpe-server`), CPE's book reader
+(`cpe-server`, `cpe-components`), DaTEI's table-of-contents filter and image modal (`datei-web`) and the
+shared image viewer's triggers (`shared/image-viewer`) (DEV-8659).
+
+Not yet in code: DaTEI has no end-to-end suite; ADR-0009 accepts that (not scheduled).
 
 Enforced by: `check-datastar-attributes.sh` (static-analysis); the outcome assertions of the end-to-end suites in
 `areas/deposit/editor/web-e2e-tests`, `areas/access/dpe/web-e2e-tests` and `areas/access/cpe/web-e2e-tests`, and
 DPE's plain-HTTP tests of the first response (static-analysis); review for the absence of a client framework, a
-BFF and a second, script-free write path (review).
+BFF, a second, script-free write path and a write to the URL or history (review).

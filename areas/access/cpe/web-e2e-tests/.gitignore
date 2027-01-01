@@ -4,3 +4,5 @@ test-results
 
 # Playwright screenshot baselines are never committed.
 *-snapshots/
+
+fixtures/sync/**/snapshot.nq

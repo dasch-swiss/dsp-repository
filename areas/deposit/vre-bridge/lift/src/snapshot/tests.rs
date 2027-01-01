@@ -646,10 +646,10 @@ fn a_selected_resource_without_rights_from_the_guard_is_an_internal_error_not_pu
     let dump = f.dump();
     let read = Read::of(dump).unwrap();
     let selection = crate::selection::select(&read.index, &read.subjects);
-    let (no_rights, violations) = crate::guard::check(&read.index, &read.subjects, &selection);
-    assert_eq!(violations.len(), 1, "the fixture's resource has no permissions");
+    let judgement = crate::guard::check(&read.index, &read.subjects, &selection);
+    assert_eq!(judgement.violations.len(), 1, "the fixture's resource has no permissions");
 
-    let err = build(read, &selection, &no_rights, &mut Stats::default()).expect_err("no rights");
+    let err = build(read, &selection, &judgement.rights, &mut Stats::default()).expect_err("no rights");
 
     assert!(matches!(err, LiftError::Internal { .. }), "{err}");
 }

@@ -407,7 +407,8 @@ fn test_commit_media_generation_holds_the_rights_record_bytes() {
     let record = subtrees.root(Subtree::Media).join(SC).join(GEN_A).join("access-rights.json");
     assert_eq!(
         fs::read_to_string(record).expect("the rights record"),
-        r#"{"format":"access-rights","version":1,"default":{"access_rights":"public","data_classification":"unclassified"}}"#
+        include_str!("../testdata/pinned/rights-record/access-rights.json"),
+        "the rights record changed: raise TRANSFORMATION_VERSION"
     );
 }
 

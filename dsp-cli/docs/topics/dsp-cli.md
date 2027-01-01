@@ -53,9 +53,9 @@ two deliberate non-schema carve-outs. Concretely:
   to include the resource's field values in the output: one value per field line in
   prose, a `"values"` array in json, and one row per value in tabular formats
   (`csv`/`tsv`/`lines`), with resource `label`/`iri` available via `--columns`.
-- **One dump at a time, server-wide.** The DSP-API holds a single dump across the
-  whole instance — not one per project. `dsp vre project dump` refuses to touch a
-  dump held by another project.
+- **One dump generated at a time, server-wide.** While a server generates a dump,
+  `dsp vre project dump` cannot start another one, for whichever project. Older
+  servers also hold only one finished dump for all projects together.
 - **`data-model structure` skips reused sibling links.** A link field *defined in*
   one data-model and only *reused* in another is omitted from the structure view
   (it needs a second fetch dsp-cli doesn't make in v1). Links defined where they're

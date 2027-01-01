@@ -8,7 +8,7 @@ use crate::model::{self, kb, nn};
 const PAGE: &str = "http://rdfh.ch/0803/PAGE";
 const BAND: &str = "http://rdfh.ch/0803/BAND";
 
-pub(super) fn line(s: &str, p: &str, o: &str) -> String {
+pub(crate) fn line(s: &str, p: &str, o: &str) -> String {
     format!("<{s}> <{p}> <{o}> {GRAPH} .")
 }
 
@@ -36,7 +36,7 @@ pub(super) fn link_value(f: &mut Fixture, (s, p, o): (&str, &str, &str), id: &st
 }
 
 /// The direct triple `<s> <p> <o>` and one live LinkValue for it.
-pub(super) fn link(f: &mut Fixture, s: &str, p: &str, o: &str, id: &str) -> String {
+pub(crate) fn link(f: &mut Fixture, s: &str, p: &str, o: &str, id: &str) -> String {
     f.add(s, p, nn(o));
     link_value(f, (s, p, o), id, false)
 }

@@ -96,6 +96,10 @@ fn test_online_none_when_the_tokens_name_different_generations() {
     assert_eq!(subtrees.online(SC), None);
 }
 
+fn online_at(generation: &str) -> TokenStatus {
+    TokenStatus::Online(shared_stand_in::Generation::parse(generation).unwrap())
+}
+
 /// The named generation directories are empty: their existence is all that is read. The return
 /// type carries no sizes, so nothing measures a generation.
 #[test]
@@ -104,7 +108,7 @@ fn test_token_status_online_over_empty_generation_directories() {
     for root in [subtrees.root(Subtree::Sync), subtrees.root(Subtree::Media)] {
         place(root, SC, &token(GEN_A, None));
     }
-    assert_eq!(subtrees.token_status(SC), TokenStatus::Online);
+    assert_eq!(subtrees.token_status(SC), online_at(GEN_A));
 }
 
 fn break_token(subtrees: &crate::Subtrees, subtree: Subtree) {
@@ -118,7 +122,7 @@ type Setup = dyn Fn(&crate::Subtrees);
 fn test_token_status_reads_missing_valid_and_broken_per_subtree() {
     let cases: [(&str, &Setup, TokenStatus); 7] = [
         ("missing, missing", &|_| {}, TokenStatus::Offline),
-        ("valid, valid", &|s| commit(s, SC, &token(GEN_A, None)), TokenStatus::Online),
+        ("valid, valid", &|s| commit(s, SC, &token(GEN_A, None)), online_at(GEN_A)),
         (
             "missing, valid",
             &|s| place(s.root(Subtree::Media), SC, &token(GEN_A, None)),

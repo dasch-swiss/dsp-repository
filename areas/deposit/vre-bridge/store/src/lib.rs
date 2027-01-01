@@ -1,14 +1,14 @@
 //! The writing side of the stand-in contract, the VRE bridge's only code that writes the `sync`
 //! and `media` subtrees: a new generation per refresh, the Ready tokens that make it current,
 //! the rollback of a half-replaced pair, the replacement record that keeps a replaced generation
-//! for an hour, recovery, removal, and the lock and nightly-run record.
+//! for an hour, recovery, removal, and the lock with the nightly-run, start and empty records.
 //!
 //! The reading side, the layout and the token's encoding, is `shared-stand-in`'s; this crate
 //! writes what it reads. A token is replaced by writing `.ready.<generation>.tmp` and renaming it
 //! over `.ready`, `media` before `sync`; that rename within one directory is the only step
 //! assumed atomic, since the subtrees may be NFS. No symlink is ever created. Nothing is written
-//! outside `<root>/<shortcode>/` but the lock file and its record (with the record's temporary
-//! file) and the [`history`] file, and nothing deleted outside it but the leftover dump
+//! outside `<root>/<shortcode>/` but the lock file and its records (with their temporary
+//! files) and the [`history`] file, and nothing deleted outside it but the leftover dump
 //! directories `sweep_work_dir` removes from the work directory.
 //!
 //! Every call is synchronous, on the file system or the history's SQLite connection: an async
@@ -21,8 +21,10 @@ use std::{fs, io};
 
 use chrono::{DateTime, Utc};
 use shared_names::is_shortcode;
-use shared_stand_in::{read_token, Generation, ReadyToken, TokenError, TOKEN_FILE};
+use shared_stand_in::{entry_kind, read_token, EntryKind, Generation, ReadyToken, TokenError, TOKEN_FILE};
 
+mod compare;
+mod empty;
 pub mod history;
 mod lock;
 mod online;
@@ -31,11 +33,12 @@ mod recovery;
 mod space;
 mod writer;
 
+pub use empty::EmptyRecords;
 pub use lock::{is_swept, sweep_work_dir, Lock};
-pub use online::{Online, OnlineSizes, TokenStatus};
+pub use online::{bytes_below, Online, OnlineSizes, TokenStatus};
 pub use recovery::{RecoveryReport, RemovalReport};
 pub use space::{free_space, Space};
-pub use writer::{GenerationWriter, Sizes, RIGHTS_RECORD, RIGHTS_RECORD_FILE};
+pub use writer::{GenerationWriter, Sizes, RIGHTS_RECORD};
 
 pub type Result<T> = std::result::Result<T, StoreError>;
 
@@ -181,8 +184,8 @@ fn token_state(root: &Path, shortcode: &str) -> TokenState {
         Ok(None) => TokenState::Missing,
         Err(e) => TokenState::Broken(Broken::Token(e)),
         Ok(Some(token)) => {
-            let present = fs::symlink_metadata(root.join(shortcode).join(token.provenance.generation.as_str()))
-                .is_ok_and(|m| m.is_dir());
+            let present = entry_kind(&root.join(shortcode).join(token.provenance.generation.as_str()))
+                .is_ok_and(|kind| kind == EntryKind::Directory);
             if present {
                 TokenState::Valid(token)
             } else {
@@ -220,11 +223,11 @@ pub(crate) fn delete_temp_tokens(project: &Path) -> Result<()> {
 /// The UTF-8-named entries of the real directory `dir` with their kind, symlinks not followed;
 /// none if `dir` does not exist.
 pub(crate) fn entries(dir: &Path) -> Result<Vec<(String, fs::FileType, PathBuf)>> {
-    match fs::symlink_metadata(dir) {
+    match entry_kind(dir) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(io_error(dir)(e)),
-        Ok(metadata) if !metadata.is_dir() => return Err(StoreError::NotRegular(dir.to_owned())),
-        Ok(_) => {}
+        Ok(EntryKind::File | EntryKind::Other) => return Err(StoreError::NotRegular(dir.to_owned())),
+        Ok(EntryKind::Directory) => {}
     }
     let mut found = Vec::new();
     for entry in fs::read_dir(dir).map_err(io_error(dir))? {
@@ -252,6 +255,10 @@ pub(crate) fn sync_dir(path: &Path) {
     }
 }
 
+#[cfg(test)]
+mod compare_tests;
+#[cfg(test)]
+mod empty_tests;
 #[cfg(test)]
 mod lib_tests;
 #[cfg(test)]

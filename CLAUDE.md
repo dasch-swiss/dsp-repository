@@ -1,5 +1,23 @@
 # CLAUDE.md
 
+## Holiday branch (2026-12-24 until January 2027)
+
+This checkout is based on `holiday-2026`, not on `main`. GitHub cannot reach DaSCH's servers over the holidays, so CI here
+builds without the remote build server and runs only the most useful tests. **`holiday-2026` is never merged into `main`**;
+every change reaches `main` through its own PR.
+
+- **Start work:** from the tip of `origin/holiday-2026`, create and push a marker branch `holiday-2026-base/<branch>`, then
+  create `<branch>` from the same commit. The marker never moves.
+- **Open the PR** with the marker as its base, not `main` and not `holiday-2026`.
+- **When the work is done**, fast-forward `holiday-2026` to the PR's last commit. If it has moved on, cherry-pick the PR's
+  commits onto it instead. Never rewrite `holiday-2026` or force-push it.
+- **Later fixes** go into the PR first, then onto `holiday-2026` as a cherry-pick.
+- **Run formatting, linting and commit checks locally**; CI does not run them here.
+- **Do not delete a marker** while a PR uses it as base.
+- **In January**, PRs merge in the order of their commits on `holiday-2026`. For each one, once those before it are merged:
+  `git rebase --onto origin/main origin/holiday-2026-base/<branch> <branch>`, force-push with lease, change the PR's base to
+  `main`, then delete the marker.
+
 ## Project Overview
 
 This repository is a Rust-based monorepo for the DaSCH Service Platform. It contains the Discovery and Presentation Environment (DPE) — a public, read-only, server-side rendered web application built with Maud and Axum — the Configurable Presentation Environment (CPE), project-specific presentations that the same binary serves under `/cpe`, the metadata editor, a separate authenticated service built the same way, the Mosaic component library (design system) that DPE and the editor use, and `dsp-cli`, a published command-line client for the platform.

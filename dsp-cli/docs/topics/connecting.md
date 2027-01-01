@@ -63,7 +63,7 @@ dsp auth logout -s prod                        # clear the cached token
 The token is cached per-server in `~/.config/dsp-cli/auth.toml` (mode `0600`), so
 you log in once and subsequent commands reuse it. Most v1 commands are reads
 against public endpoints and need no login; `dsp vre project dump` does
-(it requires project-admin rights).
+(it requires a system administrator).
 
 ### Auth-state disclosure
 
